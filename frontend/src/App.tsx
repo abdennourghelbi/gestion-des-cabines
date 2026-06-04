@@ -1,0 +1,67 @@
+import { useState, useEffect } from 'react';
+import Signup from './components/Signup';
+import Login from './components/Login';
+import Dashboard from './components/Dashboard';
+
+type ViewState = 'signup' | 'login' | 'dashboard';
+
+function App() {
+  const [view, setView] = useState<ViewState>('signup');
+  const [user, setUser] = useState<any>(null);
+
+  // Check if a session already exists in localStorage on startup
+  useEffect(() => {
+    const saved = localStorage.getItem('clinix_medecin_profile');
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        setUser(parsed);
+        setView('dashboard');
+      } catch (e) {
+        // Clear corrupt storage
+        localStorage.removeItem('clinix_medecin_profile');
+      }
+    }
+  }, []);
+
+  const handleSignupSuccess = (data: any) => {
+    setUser(data);
+    setView('dashboard');
+  };
+
+  const handleLoginSuccess = (data: any) => {
+    setUser(data);
+    setView('dashboard');
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('clinix_medecin_profile');
+    setUser(null);
+    setView('login');
+  };
+
+  return (
+    <>
+      {view === 'signup' && (
+        <Signup 
+          onSuccess={handleSignupSuccess} 
+          onNavigateToLogin={() => setView('login')} 
+        />
+      )}
+      {view === 'login' && (
+        <Login 
+          onSuccess={handleLoginSuccess} 
+          onNavigateToSignup={() => setView('signup')} 
+        />
+      )}
+      {view === 'dashboard' && user && (
+        <Dashboard 
+          user={user} 
+          onLogout={handleLogout} 
+        />
+      )}
+    </>
+  );
+}
+
+export default App;

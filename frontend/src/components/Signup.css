@@ -1,0 +1,467 @@
+.signup-container {
+  display: flex;
+  min-height: 100vh;
+  width: 100%;
+  overflow-y: auto;
+}
+
+/* Brand Panel Styling (Left side) */
+.signup-brand-panel {
+  flex: 0 0 40%;
+  background-size: cover;
+  background-position: center;
+  padding: 48px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border-right: 1px solid var(--border-color);
+  position: relative;
+  overflow: hidden;
+}
+
+/* Backing overlay for contrast on top of the image */
+.brand-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(135deg, rgba(11, 28, 48, 0.85) 0%, rgba(0, 101, 145, 0.8) 100%);
+  z-index: 1;
+}
+
+.brand-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 2;
+}
+
+.logo-icon-container {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 15px rgba(255, 255, 255, 0.05);
+}
+
+.logo-brand-icon {
+  color: #ffffff;
+}
+
+.brand-logo-text {
+  font-family: var(--font-heading);
+  font-size: 24px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.03em;
+}
+
+.brand-content {
+  margin: 64px 0;
+  z-index: 2;
+  text-align: left;
+}
+
+.brand-content h1 {
+  font-size: 38px;
+  line-height: 1.25;
+  margin-bottom: 24px;
+  color: #ffffff;
+}
+
+.brand-content p {
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 15px;
+  line-height: 1.6;
+  margin-bottom: 32px;
+}
+
+.brand-features {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.feature-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.feature-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 8px #ffffff;
+}
+
+.feature-item span {
+  font-size: 14px;
+  color: #ffffff;
+}
+
+.brand-footer {
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 13px;
+  z-index: 2;
+  text-align: left;
+}
+
+/* Form Panel Styling (Right side) */
+.signup-form-panel {
+  flex: 1;
+  padding: 48px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background-color: var(--bg-primary);
+}
+
+.form-panel-header {
+  text-align: right;
+  margin-bottom: 32px;
+}
+
+.login-link-text {
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.btn-link {
+  background: none;
+  border: none;
+  color: var(--primary);
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0 4px;
+  text-decoration: underline;
+  transition: color var(--transition-fast);
+}
+
+.btn-link:hover {
+  color: var(--primary-hover);
+}
+
+.form-content-wrapper {
+  max-width: 580px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* Wizard Steps Progress Bar */
+.wizard-progress-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 40px;
+  position: relative;
+  padding: 0 20px;
+}
+
+.step-dot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  z-index: 2;
+  cursor: default;
+}
+
+.step-dot span:first-child {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--bg-secondary);
+  border: 1.5px solid var(--border-color);
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 14px;
+  transition: background-color var(--transition-normal), border-color var(--transition-normal), color var(--transition-normal);
+}
+
+.step-label {
+  position: absolute;
+  bottom: -24px;
+  font-family: var(--font-heading);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+  transition: color var(--transition-normal);
+}
+
+.step-dot.active span:first-child {
+  background: var(--bg-card);
+  border-color: var(--primary);
+  color: var(--primary);
+  box-shadow: 0 0 10px rgba(0, 101, 145, 0.15);
+}
+
+.step-dot.active .step-label {
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.step-dot.completed span:first-child {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.step-dot.completed .step-label {
+  color: var(--text-secondary);
+}
+
+.step-connector-line {
+  position: absolute;
+  top: 18px;
+  height: 2px;
+  background: var(--border-color);
+  z-index: 1;
+}
+
+.step-connector-line:nth-of-type(1) {
+  left: calc(20px + 36px);
+  right: calc(50% + 18px);
+}
+
+.step-connector-line:nth-of-type(2) {
+  left: calc(50% + 18px);
+  right: calc(20px + 36px);
+}
+
+.line-fill {
+  height: 100%;
+  background: var(--primary);
+  transition: width var(--transition-normal) ease-in-out;
+}
+
+/* Card Styling */
+.signup-card {
+  padding: 40px;
+  margin-top: 16px;
+  text-align: left;
+}
+
+.signup-card h2 {
+  font-size: 26px;
+  margin-bottom: 8px;
+  text-align: left;
+  color: var(--text-primary);
+}
+
+.card-subtitle {
+  color: var(--text-secondary);
+  font-size: 13px;
+  margin-bottom: 24px;
+  text-align: left;
+}
+
+.form-step-content {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Wizard Grid layout for row items */
+.form-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.password-input-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-input-wrapper .form-input {
+  padding-right: 44px;
+}
+
+.btn-icon-only {
+  position: absolute;
+  right: 12px;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color var(--transition-fast);
+}
+
+.btn-icon-only:hover {
+  color: var(--text-secondary);
+}
+
+.input-error {
+  border-color: var(--danger) !important;
+  box-shadow: 0 0 0 3px rgba(186, 26, 26, 0.1) !important;
+}
+
+.error-message {
+  color: var(--danger);
+  font-size: 12px;
+  margin-top: 4px;
+  text-align: left;
+  font-weight: 500;
+}
+
+.form-api-error {
+  background: rgba(186, 26, 26, 0.05);
+  border: 1px solid rgba(186, 26, 26, 0.2);
+  color: var(--danger);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  font-size: 13px;
+  margin-bottom: 20px;
+  text-align: left;
+}
+
+/* Wizard action buttons footer */
+.wizard-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.wizard-actions .btn {
+  flex: 1;
+}
+
+.btn-full-width {
+  width: 100%;
+}
+
+.mt-20 {
+  margin-top: 20px;
+}
+
+/* Success Card details */
+.signup-success-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 24px;
+  background-color: var(--bg-primary);
+}
+
+.success-card {
+  max-width: 500px;
+  width: 100%;
+  padding: 40px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.success-icon-wrapper {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 24px;
+}
+
+.success-icon {
+  color: var(--success);
+}
+
+.success-card h2 {
+  font-size: 28px;
+  margin-bottom: 12px;
+  text-align: center;
+}
+
+.success-subtitle {
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.5;
+  margin-bottom: 24px;
+}
+
+.details-summary {
+  width: 100%;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  margin-bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+
+.summary-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+}
+
+.summary-label {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.summary-value {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+/* Responsiveness options */
+@media (max-width: 1024px) {
+  .signup-container {
+    flex-direction: column;
+  }
+  .signup-brand-panel {
+    flex: 0 0 auto;
+    padding: 32px;
+    height: 320px;
+  }
+  .brand-content {
+    margin: 24px 0;
+  }
+  .brand-content h1 {
+    font-size: 28px;
+  }
+  .signup-form-panel {
+    padding: 32px 24px;
+  }
+  .signup-card {
+    padding: 24px 20px;
+  }
+}
+
+@media (max-width: 600px) {
+  .form-row-2 {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .wizard-progress-bar {
+    margin-bottom: 24px;
+  }
+  .step-label {
+    display: none;
+  }
+}

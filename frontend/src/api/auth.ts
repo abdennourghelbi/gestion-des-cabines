@@ -1,0 +1,24 @@
+export const API_BASE_URL = 'http://localhost:8000/api';
+
+export const registerMedecin = async (medecinData: Record<string, string>) => {
+  const response = await fetch(`${API_BASE_URL}/users/register/`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+    },
+    body: JSON.stringify(medecinData),
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => null);
+    // You can handle specific field errors here if DRF returns them
+    if (errorData) {
+      console.error("Backend Error:", errorData);
+      throw errorData; 
+    }
+    throw new Error('Erreur lors de l\'inscription');
+  }
+
+  return response.json();
+};
