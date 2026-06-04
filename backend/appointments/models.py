@@ -1,7 +1,7 @@
 from django.db import models
 from users.models import Medecin
 from patients.models import Patient
-
+#rendez-vous model
 class RendezVous(models.Model):
     STATUT_CHOICES = [
         ('En attente', 'En attente'),

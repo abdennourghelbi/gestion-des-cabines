@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
-from .models import Medecin
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from .models import Medecin, Secretaire
 
 User = get_user_model()
 
@@ -53,6 +54,80 @@ class RegisterMedecinSerializer(serializers.ModelSerializer):
             nom_cabinet=nom_cabinet,
             adresse_cabinet=adresse_cabinet,
             tarif_consultation=tarif_consultation
+        )
+
+        return user
+
+
+class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
+    def validate(self, attrs):
+        data = super().validate(attrs)
+        
+        # نزيدو معلومات المستخدم لي يسحقها الـ Frontend ديريكت
+        data['id'] = self.user.id
+        data['email'] = self.user.email
+        data['first_name'] = self.user.first_name
+        data['last_name'] = self.user.last_name
+        data['role'] = self.user.role
+        
+        # إذا كان طبيب نرجعو الـ ID تاع بروفايل الطبيب
+        if self.user.role == 'MEDECIN' and hasattr(self.user, 'medecin_profile'):
+            data['profile_id'] = self.user.medecin_profile.id
+        # إذا كانت سيكريتيرة نرجعو الـ ID تاعها وتـاع الطبيب لي تخدم عندو
+        elif self.user.role == 'SECRETAIRE' and hasattr(self.user, 'secretaire_profile'):
+            data['profile_id'] = self.user.secretaire_profile.id
+            data['medecin_employeur_id'] = self.user.secretaire_profile.medecin_employeur.id
+            
+        return data
+    
+
+#pour creé secrétaire
+class RegisterSecretaireSerializer(serializers.ModelSerializer):
+    # الحقل هادا باش نربطو السيكريتيرة بالطبيب لي كرياها تلقائياً
+    medecin_employeur_id = serializers.IntegerField(write_only=True, required=False)
+
+    class Meta:
+        model = User
+        fields = [
+            'email', 'password', 'first_name', 'last_name', 'telephone', 'medecin_employeur_id'
+        ]
+        extra_kwargs = {
+            'password': {'write_only': True},
+            'first_name': {'required': True},
+            'last_name': {'required': True},
+        }
+
+    def validate_email(self, value):
+        if User.objects.filter(email=value).exists():
+            raise serializers.ValidationError("Cet email est déjà utilisé pour un autre compte.")
+        return value
+
+    def create(self, validated_data):
+        # نجبدو الـ ID تاع الطبيب (راح نجيبوه من الـ request.user ديريكت في الـ view)
+        medecin_employeur_id = validated_data.pop('medecin_employeur_id', None)
+
+        if not medecin_employeur_id:
+            raise serializers.ValidationError("Le médecin employeur est obligatoire.")
+
+        try:
+            medecin = Medecin.objects.get(id=medecin_employeur_id)
+        except Medecin.DoesNotExist:
+            raise serializers.ValidationError("Le médecin spécifié n'existe pas.")
+
+        # نكرييو حساب الـ User الخاص بالسيكريتيرة
+        user = User.objects.create_user(
+            email=validated_data['email'],
+            password=validated_data['password'],
+            first_name=validated_data['first_name'],
+            last_name=validated_data['last_name'],
+            telephone=validated_data.get('telephone', ''),
+            role='SECRETAIRE' # الـ role هنا سيكريتيرة
+        )
+
+        # نكرييو بروفايل السيكريتيرة ونربطوه بالطبيب
+        Secretaire.objects.create(
+            user=user,
+            medecin_employeur=medecin
         )
 
         return user
