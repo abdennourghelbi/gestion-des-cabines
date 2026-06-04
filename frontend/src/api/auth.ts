@@ -22,3 +22,47 @@ export const registerMedecin = async (medecinData: Record<string, string>) => {
 
   return response.json();
 };
+export const loginUser = async (credentials: Record<string, string>) => {
+  const response = await fetch(`${API_BASE_URL}/users/login/`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+    },
+    body: JSON.stringify(credentials),
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => null);
+    if (errorData) {
+      console.error("Backend Error:", errorData);
+      throw errorData; 
+    }
+    throw new Error('Identifiants invalides');
+  }
+
+  return response.json();
+};
+
+export const addSecretaire = async (secretaireData: Record<string, string>, token: string) => {
+  const response = await fetch(`${API_BASE_URL}/users/add-secretaire/`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      'Authorization': `Bearer ${token}`
+    },
+    body: JSON.stringify(secretaireData),
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => null);
+    if (errorData) {
+      console.error("Backend Error:", errorData);
+      throw errorData; 
+    }
+    throw new Error('Erreur lors de l\'ajout de la secrétaire');
+  }
+
+  return response.json();
+};

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Mail, Lock, Stethoscope, Eye, EyeOff, CheckCircle } from 'lucide-react';
 import loginPic from '../assets/login_pic.jpg';
 import './Login.css';
+import { loginUser } from '../api/auth';
 
 interface LoginProps {
   onSuccess: (data: any) => void;
@@ -59,23 +60,34 @@ export default function Login({ onSuccess, onNavigateToSignup }: LoginProps) {
     setIsSubmitting(true);
 
     try {
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1200));
+      const response = await loginUser({
+        email: formData.email,
+        password: formData.password
+      });
 
-      // Retrieve locally saved profile to simulate real DB checks if available
-      const savedProfile = localStorage.getItem('clinix_medecin_profile');
-      let userData = { email: formData.email, role: 'MEDECIN', first_name: 'Médecin', last_name: 'Cabinet' };
-
-      if (savedProfile) {
-        const parsed = JSON.parse(savedProfile);
-        if (parsed.email === formData.email) {
-          userData = { ...userData, ...parsed };
-        }
+      // Save token
+      if (response.access) {
+        localStorage.setItem('clinix_access_token', response.access);
+        localStorage.setItem('clinix_refresh_token', response.refresh);
       }
 
+      // We extract what we can from JWT.
+      const userData = { 
+        email: response.email, 
+        role: response.role, 
+        first_name: response.first_name, 
+        last_name: response.last_name,
+        profile_id: response.profile_id,
+        // Optional/Default values for dashboard UI
+        nom_cabinet: 'Cabinet Médical',
+        specialite: 'DENTISTE',
+        adresse_cabinet: '',
+        tarif_consultation: ''
+      };
+
       onSuccess(userData);
-    } catch (error) {
-      setErrors({ api: "Identifiants invalides. Veuillez réessayer." });
+    } catch (error: any) {
+      setErrors({ api: error.detail || "Identifiants invalides. Veuillez réessayer." });
     } finally {
       setIsSubmitting(false);
     }

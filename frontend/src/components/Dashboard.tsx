@@ -11,8 +11,10 @@ import {
   TrendingUp, 
   Sliders,
   ChevronRight,
-  Stethoscope
+  Stethoscope,
+  X
 } from 'lucide-react';
+import { addSecretaire } from '../api/auth';
 import './Dashboard.css';
 
 interface DashboardProps {
@@ -24,6 +26,7 @@ interface DashboardProps {
     specialite: string;
     adresse_cabinet: string;
     tarif_consultation: string;
+    role?: string;
   };
   onLogout: () => void;
 }
@@ -66,6 +69,42 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
   const [payTotal, setPayTotal] = useState('2000');
   const [payPaid, setPayPaid] = useState('2000');
   const [payPatient, setPayPatient] = useState('Brahimi Sofiane');
+
+  // Add Secretary Modal State
+  const [showAddSecModal, setShowAddSecModal] = useState(false);
+  const [secFormData, setSecFormData] = useState({
+    email: '',
+    password: '',
+    first_name: '',
+    last_name: '',
+    telephone: ''
+  });
+  const [secErrors, setSecErrors] = useState<Record<string, string>>({});
+  const [isSubmittingSec, setIsSubmittingSec] = useState(false);
+
+  const handleSecInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = e.target;
+    setSecFormData(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handleSecSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSubmittingSec(true);
+    setSecErrors({});
+    try {
+      const token = localStorage.getItem('clinix_access_token');
+      if (!token) throw new Error("Non authentifié");
+      
+      await addSecretaire(secFormData, token);
+      alert("Secrétaire ajoutée avec succès !");
+      setShowAddSecModal(false);
+      setSecFormData({ email: '', password: '', first_name: '', last_name: '', telephone: '' });
+    } catch (error: any) {
+      setSecErrors({ api: error.detail || error.message || "Erreur lors de l'ajout" });
+    } finally {
+      setIsSubmittingSec(false);
+    }
+  };
 
   // Handle adding patient to queue
   const handleAddToQueue = (e: React.FormEvent) => {
@@ -226,9 +265,19 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
             <h1>{user.nom_cabinet}</h1>
             <p className="header-subtitle">{user.adresse_cabinet} &bull; Cabinet {user.specialite === 'DENTISTE' ? 'Chirurgie Dentaire' : user.specialite}</p>
           </div>
-          <div className="local-network-status">
-            <div className="status-dot online"></div>
-            <span>LAN Serveur Actif (Secrétaire connectée)</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+            <div className="local-network-status">
+              <div className="status-dot online"></div>
+              <span>LAN Serveur Actif</span>
+            </div>
+            {user.role !== 'SECRETAIRE' && (
+              <button 
+                className="btn btn-secondary btn-sm"
+                onClick={() => setShowAddSecModal(true)}
+              >
+                <UserPlus size={16} /> Ajouter une secrétaire
+              </button>
+            )}
           </div>
         </header>
 
@@ -614,6 +663,56 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
           )}
         </div>
       </main>
+
+      {/* Add Secretary Modal Overlay */}
+      {showAddSecModal && (
+        <div className="modal-overlay animate-fade-in" style={{
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, 
+          backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1000, 
+          display: 'flex', alignItems: 'center', justifyContent: 'center'
+        }}>
+          <div className="glass-panel" style={{ width: '450px', padding: '30px', position: 'relative' }}>
+            <button 
+              className="btn-icon-only" 
+              style={{ position: 'absolute', top: '20px', right: '20px' }}
+              onClick={() => setShowAddSecModal(false)}
+            >
+              <X size={20} />
+            </button>
+            <h2 style={{ marginBottom: '20px' }}>Ajouter une Secrétaire</h2>
+            {secErrors.api && <div className="form-api-error" style={{ color: 'red', marginBottom: '15px' }}>{secErrors.api}</div>}
+            
+            <form onSubmit={handleSecSubmit}>
+              <div className="form-row-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px', marginBottom: '15px' }}>
+                <div className="form-group">
+                  <label className="form-label">Nom de famille</label>
+                  <input type="text" className="form-input" name="last_name" value={secFormData.last_name} onChange={handleSecInputChange} required />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Prénom</label>
+                  <input type="text" className="form-input" name="first_name" value={secFormData.first_name} onChange={handleSecInputChange} required />
+                </div>
+              </div>
+              <div className="form-group" style={{ marginBottom: '15px' }}>
+                <label className="form-label">Email</label>
+                <input type="email" className="form-input" name="email" value={secFormData.email} onChange={handleSecInputChange} required />
+              </div>
+              <div className="form-group" style={{ marginBottom: '15px' }}>
+                <label className="form-label">Téléphone (Optionnel)</label>
+                <input type="text" className="form-input" name="telephone" value={secFormData.telephone} onChange={handleSecInputChange} />
+              </div>
+              <div className="form-group" style={{ marginBottom: '20px' }}>
+                <label className="form-label">Mot de passe provisoire</label>
+                <input type="password" className="form-input" name="password" value={secFormData.password} onChange={handleSecInputChange} required />
+              </div>
+              <button type="submit" className="btn btn-primary btn-full-width" disabled={isSubmittingSec}>
+                {isSubmittingSec ? 'Ajout en cours...' : 'Ajouter'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }

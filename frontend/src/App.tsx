@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import Signup from './components/Signup';
 import Login from './components/Login';
 import Dashboard from './components/Dashboard';
+import SecretaryDashboard from './components/SecretaryDashboard';
 
 type ViewState = 'signup' | 'login' | 'dashboard';
 
@@ -55,10 +56,17 @@ function App() {
         />
       )}
       {view === 'dashboard' && user && (
-        <Dashboard 
-          user={user} 
-          onLogout={handleLogout} 
-        />
+        user.role === 'SECRETAIRE' ? (
+          <SecretaryDashboard 
+            user={user} 
+            onLogout={handleLogout} 
+          />
+        ) : (
+          <Dashboard 
+            user={user} 
+            onLogout={handleLogout} 
+          />
+        )
       )}
     </>
   );
