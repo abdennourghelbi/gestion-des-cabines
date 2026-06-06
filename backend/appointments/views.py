@@ -175,3 +175,52 @@ class PlanningRendezVousView(APIView):
 
         serializer = RendezVousReadSerializer(appointments, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+# === 6. تحديث حالة طابور الانتظار (Update Queue Status) ===
+class UpdateQueueStatusView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, queue_id):
+        if request.user.role != 'SECRETAIRE':
+            return Response({"error": "Action non autorisée."}, status=status.HTTP_403_FORBIDDEN)
+            
+        next_status = request.data.get('etat_actuel')
+        if next_status not in ['En attente', 'Chez le médecin', 'Terminé']:
+            return Response({"error": "Statut de file d'attente invalide."}, status=status.HTTP_400_BAD_REQUEST)
+            
+        try:
+            item = LiveQueue.objects.get(id=queue_id)
+        except LiveQueue.DoesNotExist:
+            return Response({"error": "Ticket introuvable."}, status=status.HTTP_404_NOT_FOUND)
+            
+        item.etat_actuel = next_status
+        if next_status == 'Chez le médecin' and not item.heure_entree:
+            item.heure_entree = timezone.now().time()
+        item.save()
+        
+        # تحديث حالة الموعد المقابل أيضاً
+        rdv = item.rdv
+        if next_status == 'Terminé':
+            rdv.statut = 'Terminé'
+        elif next_status == 'Chez le médecin':
+            rdv.statut = 'Présent'
+        rdv.save()
+
+        return Response({"message": "Statut de la file d'attente mis à jour avec succès !"}, status=status.HTTP_200_OK)
+
+
+# === 7. إعادة ترتيب طابور الانتظار (Reorder Queue) ===
+class ReorderQueueView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        if request.user.role != 'SECRETAIRE':
+            return Response({"error": "Action non autorisée."}, status=status.HTTP_403_FORBIDDEN)
+            
+        ordered_ids = request.data.get('ordered_ids', []) # قائمة معرفات التذاكر بالترتيب الجديد
+        
+        for index, item_id in enumerate(ordered_ids):
+            LiveQueue.objects.filter(id=item_id).update(numero_passage=index + 1)
+            
+        return Response({"message": "File d'attente réorganisée avec succès !"}, status=status.HTTP_200_OK)
