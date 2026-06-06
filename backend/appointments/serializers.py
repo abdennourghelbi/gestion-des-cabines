@@ -1,27 +1,22 @@
 from rest_framework import serializers
-from .models import RendezVous, LiveQueue
-from patients.models import Patient
-from patients.serializers import PatientMinimalSerializer # استيراد السيريالايزر من الـ app patient ديريكت
+from .models import Appointment, LiveQueue, Patient
 from patients.serializers import PatientMinimalSerializer
 
-
-class RendezVousSerializer(serializers.ModelSerializer):
+class AppointmentSerializer(serializers.ModelSerializer):
     medecin = serializers.PrimaryKeyRelatedField(read_only=True)
-    
-    # هنا عيطنا لمعلومات المريض كـ Object كامل مبني على الموديل تاعو
+    secretaire = serializers.PrimaryKeyRelatedField(read_only=True)
     patient_data = PatientMinimalSerializer(write_only=True)
 
     class Meta:
-        model = RendezVous
-        fields = ['id', 'medecin', 'date_rdv', 'heure_rdv', 'motif', 'statut', 'patient_data']
+        model = Appointment
+        fields = ['id', 'medecin', 'secretaire', 'date_rdv', 'heure_rdv', 'motif', 'statut', 'patient_data']
 
     def create(self, validated_data):
         medecin_obj = self.context.get('medecin')
-        
-        # نجبدو الـ Object تاع المريض من الـ داتا
+        secretaire_obj = self.context.get('secretaire')
         patient_info = validated_data.pop('patient_data')
 
-        # البحث في جدول Patient الأصلي أو إنشاؤه إن لم يوجد
+        # البحث أو إنشاء مريض جديد
         patient_obj, created = Patient.objects.get_or_create(
             nom=patient_info['nom'],
             prenom=patient_info['prenom'],
@@ -32,40 +27,40 @@ class RendezVousSerializer(serializers.ModelSerializer):
             }
         )
 
-        # ربط الموعد بالطبيب والمريض الحقيقيين
         validated_data['patient'] = patient_obj
         validated_data['medecin'] = medecin_obj
+        validated_data['secretaire'] = secretaire_obj
 
-        # كريي الموعد
-        rdv = RendezVous.objects.create(**validated_data)
+        appointment = Appointment.objects.create(**validated_data)
         
-        # حساب رقم الطابور في الـ LiveQueue
-        total_rdv_today = RendezVous.objects.filter(
+        # حساب الترتيب التلقائي في الـ LiveQueue
+        total_rdv_today = Appointment.objects.filter(
             medecin=medecin_obj, 
             date_rdv=validated_data['date_rdv']
         ).count()
         
         LiveQueue.objects.create(
-            rdv=rdv,
-            numero_passage=total_rdv_today
+            appointment=appointment,
+            medecin=medecin_obj,
+            jour=validated_data['date_rdv'],
+            numero_passage=total_rdv_today,
+            etat_actuel=appointment.statut
         )
         
-        return rdv
-    
- 
+        return appointment
 
 
-# 1. سيريالايزر مخصص لعرض تفاصيل الموعد مع معلومات المريض ديريكت
-class RendezVousReadSerializer(serializers.ModelSerializer):
-    patient = PatientMinimalSerializer(read_only=True) # يرجع تفاصيل المريض (الاسم، اللقب...)
+class AppointmentReadSerializer(serializers.ModelSerializer):
+    patient = PatientMinimalSerializer(read_only=True)
 
     class Meta:
-        model = RendezVous
-        fields = ['id', 'patient', 'date_rdv', 'heure_rdv', 'motif', 'statut']
+        model = Appointment
+        fields = ['id', 'patient', 'date_rdv', 'heure_rdv', 'motif', 'statut', 'prix']
 
-# 2. سيريالايزر مخصص لعرض الطابور الحي
+
 class LiveQueueReadSerializer(serializers.ModelSerializer):
-    rdv = RendezVousReadSerializer(read_only=True) # يرجع تفاصيل الموعد لي مربوط بهاد التيكيت
+    # نرجعو الـ appointment باسم rdv للـ Frontend لتجنب المشاكل في الـ React
+    rdv = AppointmentReadSerializer(source='appointment', read_only=True)
 
     class Meta:
         model = LiveQueue

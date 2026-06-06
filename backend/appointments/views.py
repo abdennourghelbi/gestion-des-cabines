@@ -2,44 +2,120 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
-from django.db.models import F
-from .models import RendezVous, LiveQueue
-from .serializers import RendezVousSerializer
+from django.db.models import F, Sum
 from django.utils import timezone
-from .serializers import LiveQueueReadSerializer, RendezVousReadSerializer
+from .models import Appointment, LiveQueue, Patient
+from .serializers import AppointmentSerializer, LiveQueueReadSerializer, AppointmentReadSerializer
+from patients.serializers import PatientMinimalSerializer
 
-
-# === 1. إنشاء موعد جديد (مع التحقق من المريض أو إنشائه تلقائياً) ===
+# === 1. إنشاء موعد جديد (مع تصحيح الـ Validation لمنع الـ 500) ===
 class CreateRendezVousView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
         if request.user.role != 'SECRETAIRE':
-            return Response(
-                {"error": "Seules les secrétaires peuvent gérer les rendez-vous."}, 
-                status=status.HTTP_403_FORBIDDEN
-            )
+            return Response({"error": "Seules les secrétaires peuvent gérer les rendez-vous."}, status=status.HTTP_403_FORBIDDEN)
         
         try:
             secretaire_profile = request.user.secretaire_profile
-            medecin_employeur = secretaire_profile.medecin_employeur
+            medecin_profile = secretaire_profile.medecin_employeur
+            # نضمنوا دائماً تمرير الـ User Instance الحقيقي
+            medecin_user_obj = medecin_profile.user if hasattr(medecin_profile, 'user') else medecin_profile
         except AttributeError:
-            return Response(
-                {"error": "Profil secrétaire ou médecin employeur introuvable."}, 
-                status=status.HTTP_400_BAD_REQUEST
-            )
+            return Response({"error": "Profil secrétaire ou médecin employeur introuvable."}, status=status.HTTP_400_BAD_REQUEST)
 
-        serializer = RendezVousSerializer(data=request.data, context={'medecin': medecin_employeur})
+        serializer = AppointmentSerializer(data=request.data, context={'medecin': medecin_user_obj, 'secretaire': request.user})
+        
+        # الكود الحاسم: لو التاريخ غلط (مثلا فيه فراغات)، الـ API يحبس هنا ويرجع ليرور 400 بلا ما يكسر السيرفر
         if serializer.is_valid():
             serializer.save()
-            return Response(
-                {"message": "Rendez-vous créé et ajouté à la liste d'attente avec succès !"}, 
-                status=status.HTTP_201_CREATED
-            )
+            return Response({"message": "Rendez-vous créé (En attente) et ajouté à la file d'attente."}, status=status.HTTP_201_CREATED)
+        
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
-# === 2. إلغاء موعد وتقديم باقي المرضى في الـ LiveQueue ===
+# === 2. الـ Live Queue الذكي (للطبيب والسيكريتيرة) ===
+class LiveQueueTodayView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        today = timezone.now().date()
+        
+        if request.user.role == 'MEDECIN':
+            queue_items = LiveQueue.objects.filter(
+                medecin=request.user,
+                jour=today,
+                appointment__statut__in=['PRESENT', 'EN_CONSULT']
+            ).order_by('numero_passage')
+            
+        elif request.user.role == 'SECRETAIRE':
+            medecin_employeur = request.user.secretaire_profile.medecin_employeur.user
+            queue_items = LiveQueue.objects.filter(
+                medecin=medecin_employeur,
+                jour=today
+            ).order_by('numero_passage')
+        else:
+            return Response({"error": "Rôle non autorisé."}, status=status.HTTP_403_FORBIDDEN)
+
+        serializer = LiveQueueReadSerializer(queue_items, many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+# === 3. تحديث حالة الطابور (PRESENT / EN_CONSULT) ===
+class UpdateQueueStatusView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, queue_id):
+        if request.user.role != 'SECRETAIRE':
+            return Response({"error": "Action non autorisée."}, status=status.HTTP_403_FORBIDDEN)
+            
+        next_status = request.data.get('etat_actuel')
+        if next_status not in ['EN_ATTENTE', 'PRESENT', 'EN_CONSULT']:
+            return Response({"error": "Statut invalide."}, status=status.HTTP_400_BAD_REQUEST)
+            
+        try:
+            item = LiveQueue.objects.get(id=queue_id)
+        except LiveQueue.DoesNotExist:
+            return Response({"error": "Ticket introuvable."}, status=status.HTTP_404_NOT_FOUND)
+            
+        item.etat_actuel = next_status
+        item.save()
+        
+        rdv = item.appointment
+        rdv.statut = next_status
+        rdv.save()
+
+        return Response({"message": f"Statut mis à jour vers {next_status}."}, status=status.HTTP_200_OK)
+
+
+# === 4. إنهاء الفحص وتسجيل السعر (الطبيب) ===
+class TerminateAppointmentView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, rdv_id):
+        if request.user.role != 'MEDECIN':
+            return Response({"error": "Seul le médecin peut terminer une consultation."}, status=status.HTTP_403_FORBIDDEN)
+            
+        try:
+            rdv = Appointment.objects.get(id=rdv_id, medecin=request.user)
+        except Appointment.DoesNotExist:
+            return Response({"error": "Rendez-vous introuvable."}, status=status.HTTP_404_NOT_FOUND)
+            
+        prix_consultation = request.data.get('prix')
+        if not prix_consultation:
+            return Response({"error": "Veuillez spécifier le prix de la consultation."}, status=status.HTTP_400_BAD_REQUEST)
+            
+        rdv.statut = 'TERMINE'
+        rdv.prix = prix_consultation
+        rdv.save()
+        
+        if hasattr(rdv, 'queue_entry'):
+            rdv.queue_entry.delete()
+
+        return Response({"message": "Consultation terminée et prix enregistré."}, status=status.HTTP_200_OK)
+
+
+# === 5. إلغاء موعد ===
 class CancelRendezVousView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -48,30 +124,29 @@ class CancelRendezVousView(APIView):
             return Response({"error": "Action non autorisée."}, status=status.HTTP_403_FORBIDDEN)
 
         try:
-            rdv = RendezVous.objects.get(id=rdv_id)
-        except RendezVous.DoesNotExist:
+            rdv = Appointment.objects.get(id=rdv_id)
+        except Appointment.DoesNotExist:
             return Response({"error": "Rendez-vous introuvable."}, status=status.HTTP_404_NOT_FOUND)
 
-        if rdv.statut == 'Annulé':
+        if rdv.statut == 'ANNULE':
             return Response({"message": "Ce rendez-vous est déjà annulé."}, status=status.HTTP_400_BAD_REQUEST)
 
-        current_numero = rdv.queue_item.numero_passage if hasattr(rdv, 'queue_item') else None
-
-        rdv.statut = 'Annulé'
+        current_numero = rdv.queue_entry.numero_passage if hasattr(rdv, 'queue_entry') else None
+        rdv.statut = 'ANNULE'
         rdv.save()
 
         if current_numero is not None:
-            rdv.queue_item.delete()  # نحي التيكيت تاعو
+            rdv.queue_entry.delete()
             LiveQueue.objects.filter(
-                rdv__medecin=rdv.medecin,
-                rdv__date_rdv=rdv.date_rdv,
+                medecin=rdv.medecin,
+                jour=rdv.date_rdv,
                 numero_passage__gt=current_numero
             ).update(numero_passage=F('numero_passage') - 1)
 
-        return Response({"message": "Rendez-vous annulé et file d'attente mise à jour !"}, status=status.HTTP_200_OK)
+        return Response({"message": "Rendez-vous annulé !"}, status=status.HTTP_200_OK)
 
 
-# === 3. تأجيل أو تغيير موعد (Rapporter / Modifier RDV) ===
+# === 6. تأجيل موعد ===
 class ReportRendezVousView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -80,8 +155,8 @@ class ReportRendezVousView(APIView):
             return Response({"error": "Action non autorisée."}, status=status.HTTP_403_FORBIDDEN)
 
         try:
-            rdv = RendezVous.objects.get(id=rdv_id)
-        except RendezVous.DoesNotExist:
+            rdv = Appointment.objects.get(id=rdv_id)
+        except Appointment.DoesNotExist:
             return Response({"error": "Rendez-vous introuvable."}, status=status.HTTP_404_NOT_FOUND)
 
         nouvelle_date = request.data.get('date_rdv')
@@ -91,73 +166,38 @@ class ReportRendezVousView(APIView):
         if not nouvelle_date or not nouvel_heure:
             return Response({"error": "La date_rdv et heure_rdv sont obligatoires."}, status=status.HTTP_400_BAD_REQUEST)
 
-        # إذا تبدلت لادات، لازم نحيو المريض من الطابور القديم ونقدمو الناس لي موراااه
         if str(rdv.date_rdv) != str(nouvelle_date):
-            current_numero = rdv.queue_item.numero_passage if hasattr(rdv, 'queue_item') else None
-            
+            current_numero = rdv.queue_entry.numero_passage if hasattr(rdv, 'queue_entry') else None
             if current_numero is not None:
-                rdv.queue_item.delete()  # حذف تذكرته القديمة
-                
-                # تقديم الناس لي بقاو في اليوم القديم
+                rdv.queue_entry.delete()
                 LiveQueue.objects.filter(
-                    rdv__medecin=rdv.medecin,
-                    rdv__date_rdv=rdv.date_rdv,
+                    medecin=rdv.medecin,
+                    jour=rdv.date_rdv,
                     numero_passage__gt=current_numero
                 ).update(numero_passage=F('numero_passage') - 1)
 
-            # حفظ البيانات الجديدة في جدول الموعد أولاً
             rdv.date_rdv = nouvelle_date
             rdv.heure_rdv = nouvel_heure
             rdv.motif = motif
-            rdv.statut = 'En attente'
+            rdv.statut = 'EN_ATTENTE'
             rdv.save()
 
-            # دوكا نحسبولو رقم تذكرة جديد (الموعد الحالي راهو محسوب ديجا لداخل)
-            total_rdv_new_date = RendezVous.objects.filter(
-                medecin=rdv.medecin, 
-                date_rdv=nouvelle_date
-            ).count()
-
-            # نكرييولو تيكيت جديد في الطابور تاع النهار الجديد بالرقم الصحيح تماماً
+            total_rdv_new_date = Appointment.objects.filter(medecin=rdv.medecin, date_rdv=nouvelle_date).count()
             LiveQueue.objects.create(
-                rdv=rdv,
+                appointment=rdv,
+                medecin=rdv.medecin,
+                jour=nouvelle_date,
                 numero_passage=total_rdv_new_date
             )
         else:
-            # إذا غيّر الوقت أو الموتيف برك بلا ما تبدل لادات
             rdv.heure_rdv = nouvel_heure
             rdv.motif = motif
             rdv.save()
 
-        return Response({"message": "Rendez-vous reporté et mis à jour avec succès !"}, status=status.HTTP_200_OK)
-    
+        return Response({"message": "Rendez-vous reporté avec succès !"}, status=status.HTTP_200_OK)
 
 
-# === 4. عرض الطابور الحي (Live Queue) تاع اليوم الحالي فقط ===
-class LiveQueueTodayView(APIView):
-    permission_classes = [IsAuthenticated]
-
-    def get(self, request):
-        if request.user.role != 'SECRETAIRE':
-            return Response({"error": "Action non autorisée."}, status=status.HTTP_403_FORBIDDEN)
-        
-        # جلب الطبيب تاع السيكريتيرة
-        medecin_employeur = request.user.secretaire_profile.medecin_employeur
-        
-        # لادات تاع اليوم الحالي في السيرفر
-        today = timezone.now().date()
-
-        # نجبدو كامل التيكيتات تاع اليوم، تاع هاد الميدسان، ونرتبوهم بالـ numero_passage
-        queue_items = LiveQueue.objects.filter(
-            rdv__medecin=medecin_employeur,
-            rdv__date_rdv=today
-        ).order_by('numero_passage')
-
-        serializer = LiveQueueReadSerializer(queue_items, many=True)
-        return Response(serializer.data, status=status.HTTP_200_OK)
-
-
-# === 5. عرض جدول المواعيد كامل (Planning) للميدسان ===
+# === 7. عرض الـ Planning كامل للسيكريتيرة ===
 class PlanningRendezVousView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -165,52 +205,13 @@ class PlanningRendezVousView(APIView):
         if request.user.role != 'SECRETAIRE':
             return Response({"error": "Action non autorisée."}, status=status.HTTP_403_FORBIDDEN)
         
-        medecin_employeur = request.user.secretaire_profile.medecin_employeur
-
-        # نجبدو كامل المواعيد تاع هاد الميدسان ونرتبوهم بالأحدث (أو حسب التاريخ والوقت)
-        # تقدر تفلتريهم مبعد بالـ date من الـ Electron إذا حبيت
-        appointments = RendezVous.objects.filter(
-            medecin=medecin_employeur
-        ).order_by('date_rdv', 'heure_rdv')
-
-        serializer = RendezVousReadSerializer(appointments, many=True)
+        medecin_employeur = request.user.secretaire_profile.medecin_employeur.user
+        appointments = Appointment.objects.filter(medecin=medecin_employeur).order_by('date_rdv', 'heure_rdv')
+        serializer = AppointmentReadSerializer(appointments, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
 
-# === 6. تحديث حالة طابور الانتظار (Update Queue Status) ===
-class UpdateQueueStatusView(APIView):
-    permission_classes = [IsAuthenticated]
-
-    def post(self, request, queue_id):
-        if request.user.role != 'SECRETAIRE':
-            return Response({"error": "Action non autorisée."}, status=status.HTTP_403_FORBIDDEN)
-            
-        next_status = request.data.get('etat_actuel')
-        if next_status not in ['En attente', 'Chez le médecin', 'Terminé']:
-            return Response({"error": "Statut de file d'attente invalide."}, status=status.HTTP_400_BAD_REQUEST)
-            
-        try:
-            item = LiveQueue.objects.get(id=queue_id)
-        except LiveQueue.DoesNotExist:
-            return Response({"error": "Ticket introuvable."}, status=status.HTTP_404_NOT_FOUND)
-            
-        item.etat_actuel = next_status
-        if next_status == 'Chez le médecin' and not item.heure_entree:
-            item.heure_entree = timezone.now().time()
-        item.save()
-        
-        # تحديث حالة الموعد المقابل أيضاً
-        rdv = item.rdv
-        if next_status == 'Terminé':
-            rdv.statut = 'Terminé'
-        elif next_status == 'Chez le médecin':
-            rdv.statut = 'Présent'
-        rdv.save()
-
-        return Response({"message": "Statut de la file d'attente mis à jour avec succès !"}, status=status.HTTP_200_OK)
-
-
-# === 7. إعادة ترتيب طابور الانتظار (Reorder Queue) ===
+# === 8. إعادة ترتيب الطابور حركياً ===
 class ReorderQueueView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -218,9 +219,56 @@ class ReorderQueueView(APIView):
         if request.user.role != 'SECRETAIRE':
             return Response({"error": "Action non autorisée."}, status=status.HTTP_403_FORBIDDEN)
             
-        ordered_ids = request.data.get('ordered_ids', []) # قائمة معرفات التذاكر بالترتيب الجديد
-        
+        ordered_ids = request.data.get('ordered_ids', [])
         for index, item_id in enumerate(ordered_ids):
             LiveQueue.objects.filter(id=item_id).update(numero_passage=index + 1)
+        return Response({"message": "File d'attente réorganisée !"}, status=status.HTTP_200_OK)
+
+
+# ========================================================
+# === 🆕 إضافات جديدة بناءً على الـ Use Case Diagram ===
+# ========================================================
+
+# === 9. إدارة المالية وعرض المداخيل (Gérer la finance) ===
+class FinanceStatsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        # مسموح للسيكريتيرة والطبيب الاطلاع عليها حسب الدياغرام
+        if request.user.role == 'MEDECIN':
+            medecin_user = request.user
+        elif request.user.role == 'SECRETAIRE':
+            medecin_user = request.user.secretaire_profile.medecin_employeur.user
+        else:
+            return Response({"error": "Non autorisé."}, status=status.HTTP_403_FORBIDDEN)
             
-        return Response({"message": "File d'attente réorganisée avec succès !"}, status=status.HTTP_200_OK)
+        today = timezone.now().date()
+        
+        # حساب المداخيل الإجمالية لليوم الحالي من المواعيد المكتملة
+        recette_aujourdhui = Appointment.objects.filter(
+            medecin=medecin_user,
+            date_rdv=today,
+            statut='TERMINE'
+        ).aggregate(total=Sum('prix'))['total'] or 0.00
+
+        # حساب المداخيل الكلية قاع واش دخل للعيادة
+        recette_totale = Appointment.objects.filter(
+            medecin=medecin_user,
+            statut='TERMINE'
+        ).aggregate(total=Sum('prix'))['total'] or 0.00
+
+        return Response({
+            "recette_aujourdhui": recette_aujourdhui,
+            "recette_totale": recette_totale
+        }, status=status.HTTP_200_OK)
+
+
+# === 10. عرض قائمة المرضى (Consulter la liste des patients) ===
+class PatientListView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        # مسموح للجميع رؤية قائمة المرضى المسجلين
+        patients = Patient.objects.all().order_by('nom')
+        serializer = PatientMinimalSerializer(patients, many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)
