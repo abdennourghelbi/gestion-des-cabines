@@ -31,12 +31,15 @@ function App() {
   };
 
   const handleLoginSuccess = (data: any) => {
+    localStorage.setItem('clinix_medecin_profile', JSON.stringify(data));
     setUser(data);
     setView('dashboard');
   };
 
   const handleLogout = () => {
     localStorage.removeItem('clinix_medecin_profile');
+    localStorage.removeItem('clinix_access_token');
+    localStorage.removeItem('clinix_refresh_token');
     setUser(null);
     setView('login');
   };

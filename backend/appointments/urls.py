@@ -8,8 +8,11 @@ from .views import (
     UpdateQueueStatusView,
     ReorderQueueView,
     TerminateAppointmentView,
+    PayAppointmentView,
     FinanceStatsView,      # الرابط الجديد للمالية
-    PatientListView        # الرابط الجديد لقائمة المرضى
+    PatientListView,       # الرابط الجديد لقائمة المرضى
+    PatientDetailView,
+    CalendarDataView       # الرابط الجديد للتقويم
 )
 
 urlpatterns = [
@@ -21,8 +24,13 @@ urlpatterns = [
     path('update-status/<int:queue_id>/', UpdateQueueStatusView.as_view(), name='update-queue-status'),
     path('reorder-queue/', ReorderQueueView.as_view(), name='reorder-queue'),
     path('terminate/<int:rdv_id>/', TerminateAppointmentView.as_view(), name='terminate-rdv'),
+    path('pay/<int:rdv_id>/', PayAppointmentView.as_view(), name='pay-rdv'),
     
     # روابط الدياغرام الجديدة:
     path('finance/', FinanceStatsView.as_view(), name='finance-stats'),
     path('patients-list/', PatientListView.as_view(), name='patients-list'),
+    path('patients/<int:pk>/', PatientDetailView.as_view(), name='patient-detail'),
+    
+    # رابط التقويم:
+    path('calendar-data/', CalendarDataView.as_view(), name='calendar-data'),
 ]

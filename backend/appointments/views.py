@@ -107,12 +107,31 @@ class TerminateAppointmentView(APIView):
             
         rdv.statut = 'TERMINE'
         rdv.prix = prix_consultation
+        rdv.est_paye = False
         rdv.save()
         
         if hasattr(rdv, 'queue_entry'):
             rdv.queue_entry.delete()
 
         return Response({"message": "Consultation terminée et prix enregistré."}, status=status.HTTP_200_OK)
+
+# === 4.1. الدفع وتأكيد استلام المبلغ (السيكريتيرة) ===
+class PayAppointmentView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, rdv_id):
+        if request.user.role != 'SECRETAIRE':
+            return Response({"error": "Seule la secrétaire peut valider le paiement."}, status=status.HTTP_403_FORBIDDEN)
+            
+        try:
+            rdv = Appointment.objects.get(id=rdv_id)
+        except Appointment.DoesNotExist:
+            return Response({"error": "Rendez-vous introuvable."}, status=status.HTTP_404_NOT_FOUND)
+            
+        rdv.est_paye = True
+        rdv.save()
+
+        return Response({"message": "Paiement validé avec succès."}, status=status.HTTP_200_OK)
 
 
 # === 5. إلغاء موعد ===
@@ -206,7 +225,10 @@ class PlanningRendezVousView(APIView):
             return Response({"error": "Action non autorisée."}, status=status.HTTP_403_FORBIDDEN)
         
         medecin_employeur = request.user.secretaire_profile.medecin_employeur.user
-        appointments = Appointment.objects.filter(medecin=medecin_employeur).order_by('date_rdv', 'heure_rdv')
+        appointments = Appointment.objects.filter(
+            medecin=medecin_employeur,
+            statut__in=['EN_ATTENTE', 'PRESENT', 'EN_CONSULT']
+        ).order_by('date_rdv', 'heure_rdv')
         serializer = AppointmentReadSerializer(appointments, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -244,22 +266,49 @@ class FinanceStatsView(APIView):
             
         today = timezone.now().date()
         
-        # حساب المداخيل الإجمالية لليوم الحالي من المواعيد المكتملة
+        # حساب المداخيل الإجمالية لليوم الحالي من المواعيد المكتملة المدفوعة
         recette_aujourdhui = Appointment.objects.filter(
             medecin=medecin_user,
             date_rdv=today,
-            statut='TERMINE'
+            statut='TERMINE',
+            est_paye=True
         ).aggregate(total=Sum('prix'))['total'] or 0.00
 
         # حساب المداخيل الكلية قاع واش دخل للعيادة
         recette_totale = Appointment.objects.filter(
             medecin=medecin_user,
-            statut='TERMINE'
+            statut='TERMINE',
+            est_paye=True
         ).aggregate(total=Sum('prix'))['total'] or 0.00
+        
+        # جلب المعاملات 
+        termines = Appointment.objects.filter(
+            medecin=medecin_user,
+            statut='TERMINE'
+        ).order_by('-date_rdv', '-heure_rdv')
+        
+        transactions = []
+        a_payer = []
+        
+        for t in termines:
+            data = {
+                "id": t.id,
+                "date": f"{t.date_rdv} {t.heure_rdv.strftime('%H:%M')}",
+                "patient": f"{t.patient.nom.upper()} {t.patient.prenom}",
+                "motif": t.motif,
+                "prix": t.prix,
+                "est_paye": t.est_paye
+            }
+            if t.est_paye:
+                transactions.append(data)
+            else:
+                a_payer.append(data)
 
         return Response({
             "recette_aujourdhui": recette_aujourdhui,
-            "recette_totale": recette_totale
+            "recette_totale": recette_totale,
+            "transactions": transactions,
+            "a_payer": a_payer
         }, status=status.HTTP_200_OK)
 
 
@@ -271,4 +320,120 @@ class PatientListView(APIView):
         # مسموح للجميع رؤية قائمة المرضى المسجلين
         patients = Patient.objects.all().order_by('nom')
         serializer = PatientMinimalSerializer(patients, many=True)
-        return Response(serializer.data, status=status.HTTP_200_OK)
+        # Add id to the serializer output manually since PatientMinimalSerializer doesn't include it
+        data = []
+        for p in patients:
+            data.append({
+                "id": p.id,
+                "nom": p.nom,
+                "prenom": p.prenom,
+                "date_naissance": p.date_naissance,
+                "genre": p.genre,
+                "telephone": p.telephone,
+                "antecedents": getattr(p, 'antecedents', '') # safely get if exists
+            })
+        return Response(data, status=status.HTTP_200_OK)
+
+class PatientDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        try:
+            patient = Patient.objects.get(pk=pk)
+        except Patient.DoesNotExist:
+            return Response({"error": "Patient introuvable"}, status=status.HTTP_404_NOT_FOUND)
+
+        # Get appointments for this patient
+        appointments = Appointment.objects.filter(patient=patient).order_by('-date_rdv', '-heure_rdv')
+        
+        # Separate them into 'Consultations' (TERMINE) and 'Rendez-vous' (others)
+        consultations = [
+            {
+                "id": appt.id,
+                "date": appt.date_rdv,
+                "heure": appt.heure_rdv,
+                "motif": appt.motif,
+                "prix": appt.prix,
+                "medecin": f"{appt.medecin.first_name} {appt.medecin.last_name}"
+            }
+            for appt in appointments if appt.statut == 'TERMINE'
+        ]
+
+        rdvs = [
+            {
+                "id": appt.id,
+                "date": appt.date_rdv,
+                "heure": appt.heure_rdv,
+                "motif": appt.motif,
+                "statut": appt.statut,
+                "medecin": f"{appt.medecin.first_name} {appt.medecin.last_name}"
+            }
+            for appt in appointments
+        ]
+
+        return Response({
+            "info": {
+                "id": patient.id,
+                "nom": patient.nom,
+                "prenom": patient.prenom,
+                "date_naissance": patient.date_naissance,
+                "genre": patient.genre,
+                "telephone": patient.telephone,
+                "poids": patient.poids,
+                "taille": patient.taille,
+                "antecedents": getattr(patient, 'antecedents', 'Aucun antécédent connu.')
+            },
+            "consultations": consultations,
+            "rdvs": rdvs,
+            "documents": [] # Placeholder for now
+        }, status=status.HTTP_200_OK)
+
+
+
+# === 11. بيانات التقويم (Calendar Data) ===
+class CalendarDataView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if request.user.role == 'MEDECIN':
+            medecin_user = request.user
+        elif request.user.role == 'SECRETAIRE':
+            medecin_user = request.user.secretaire_profile.medecin_employeur.user
+        else:
+            return Response({"error": "Non autorisé."}, status=status.HTTP_403_FORBIDDEN)
+
+        month_str = request.query_params.get('month')
+        year_str = request.query_params.get('year')
+
+        now = timezone.now().date()
+        target_month = int(month_str) if month_str else now.month
+        target_year = int(year_str) if year_str else now.year
+
+        # Stats
+        today_count = Appointment.objects.filter(
+            medecin=medecin_user,
+            date_rdv=now
+        ).exclude(statut='ANNULE').count()
+
+        month_count = Appointment.objects.filter(
+            medecin=medecin_user,
+            date_rdv__year=target_year,
+            date_rdv__month=target_month
+        ).exclude(statut='ANNULE').count()
+
+        # All appointments for the month (excluding cancelled)
+        appointments = Appointment.objects.filter(
+            medecin=medecin_user,
+            date_rdv__year=target_year,
+            date_rdv__month=target_month
+        ).exclude(statut='ANNULE').order_by('date_rdv', 'heure_rdv')
+
+        serializer = AppointmentReadSerializer(appointments, many=True)
+
+        return Response({
+            "stats": {
+                "today_count": today_count,
+                "month_count": month_count
+            },
+            "appointments": serializer.data
+        }, status=status.HTTP_200_OK)

@@ -1,0 +1,227 @@
+/* Google Calendar Style View */
+
+.calendar-full-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--bg-card);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-color);
+  overflow: hidden;
+}
+
+.calendar-header-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+}
+
+.calendar-nav-controls {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.calendar-nav-btn {
+  background: transparent;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.calendar-nav-btn:hover {
+  background: var(--bg-card);
+  border-color: var(--border-color-hover);
+}
+
+.calendar-today-btn {
+  background: transparent;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.calendar-today-btn:hover {
+  background: var(--bg-card);
+}
+
+.calendar-current-month {
+  font-family: var(--font-heading);
+  font-size: 20px;
+  font-weight: 500;
+  color: var(--text-primary);
+  margin: 0;
+  text-transform: capitalize;
+}
+
+/* Grid Layout */
+.calendar-grid-wrapper {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.calendar-days-header {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-card);
+}
+
+.calendar-day-name {
+  padding: 12px 8px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  border-right: 1px solid var(--border-color);
+}
+.calendar-day-name:last-child {
+  border-right: none;
+}
+
+.calendar-month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  grid-auto-rows: minmax(100px, 1fr);
+  flex: 1;
+  overflow-y: auto;
+  background: var(--border-color);
+  gap: 1px; /* Creates borders between cells via background */
+}
+
+.calendar-cell {
+  background: var(--bg-card);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  transition: background-color var(--transition-fast);
+  cursor: pointer;
+}
+
+.calendar-cell:hover {
+  background: var(--bg-secondary);
+}
+
+.calendar-cell.other-month {
+  background: var(--bg-primary);
+  color: var(--text-muted);
+}
+
+.calendar-cell.other-month:hover {
+  background: var(--bg-secondary);
+}
+
+.calendar-date-header {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.calendar-date-number {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.calendar-cell.is-today .calendar-date-number {
+  background: var(--primary);
+  color: white;
+  font-weight: 700;
+}
+
+/* Events */
+.calendar-events-container {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  flex: 1;
+  /* Hide scrollbar for cleaner look */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.calendar-events-container::-webkit-scrollbar {
+  display: none;
+}
+
+.calendar-event-block {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: opacity var(--transition-fast);
+}
+
+.calendar-event-block:hover {
+  opacity: 0.8;
+}
+
+.calendar-event-time {
+  font-weight: 600;
+}
+
+.calendar-event-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Event Status Colors */
+.event-status-en_attente {
+  background-color: var(--accent);
+  color: white;
+}
+
+.event-status-present {
+  background-color: var(--primary);
+  color: white;
+}
+
+.event-status-en_consult {
+  background-color: var(--warning);
+  color: #fff;
+}
+
+.event-status-termine {
+  background-color: var(--success);
+  color: white;
+}
+
+.event-status-annule {
+  background-color: var(--danger);
+  color: white;
+}
+
+.calendar-more-events {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  padding: 2px 4px;
+  text-align: center;
+}

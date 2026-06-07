@@ -42,6 +42,24 @@ export const createRendezVous = async (rdvData: any, token: string) => {
   return response.json();
 };
 
+export const getPatientsList = async (token: string) => {
+  const response = await fetch(`${API_BASE_URL}/appointments/patients-list/`, {
+    method: 'GET',
+    headers: getHeaders(token),
+  });
+  if (!response.ok) throw new Error('Erreur récupération patients');
+  return response.json();
+};
+
+export const getPatientDetail = async (patientId: number, token: string) => {
+  const response = await fetch(`${API_BASE_URL}/appointments/patients/${patientId}/`, {
+    method: 'GET',
+    headers: getHeaders(token),
+  });
+  if (!response.ok) throw new Error('Erreur récupération détails patient');
+  return response.json();
+};
+
 export const cancelRendezVous = async (rdvId: number, token: string) => {
   const response = await fetch(`${API_BASE_URL}/appointments/cancel/${rdvId}/`, {
     method: 'POST',
@@ -78,5 +96,52 @@ export const reorderQueue = async (orderedIds: number[], token: string) => {
     body: JSON.stringify({ ordered_ids: orderedIds }),
   });
   if (!response.ok) throw new Error("Erreur lors de la réorganisation du طابور");
+  return response.json();
+};
+
+export const terminateAppointment = async (rdvId: number, prix: number, token: string) => {
+  const response = await fetch(`${API_BASE_URL}/appointments/terminate/${rdvId}/`, {
+    method: 'POST',
+    headers: getHeaders(token),
+    body: JSON.stringify({ prix }),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => null);
+    throw err || new Error("Erreur lors de la clôture de la consultation");
+  }
+  return response.json();
+};
+
+export const payAppointment = async (rdvId: number, token: string) => {
+  const response = await fetch(`${API_BASE_URL}/appointments/pay/${rdvId}/`, {
+    method: 'POST',
+    headers: getHeaders(token),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => null);
+    throw err || new Error("Erreur lors de la validation du paiement");
+  }
+  return response.json();
+};
+
+export const getFinanceStats = async (token: string) => {
+  const response = await fetch(`${API_BASE_URL}/appointments/finance/`, {
+    method: 'GET',
+    headers: getHeaders(token),
+  });
+  if (!response.ok) throw new Error("Erreur lors de la récupération des données financières");
+  return response.json();
+};
+
+export const getCalendarData = async (token: string, month?: number, year?: number) => {
+  let url = `${API_BASE_URL}/appointments/calendar-data/`;
+  if (month && year) {
+    url += `?month=${month}&year=${year}`;
+  }
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: getHeaders(token),
+  });
+  if (!response.ok) throw new Error("Erreur de chargement des données du calendrier");
   return response.json();
 };

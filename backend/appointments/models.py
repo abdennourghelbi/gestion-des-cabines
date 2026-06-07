@@ -13,6 +13,9 @@ class Patient(models.Model):
         ("O", "Autre"),
     ])
     telephone = models.CharField(max_length=20, blank=True)
+    poids = models.FloatField(null=True, blank=True)
+    taille = models.FloatField(null=True, blank=True)
+    antecedents = models.TextField(blank=True, null=True)
 
     def __str__(self):
         return f"{self.nom} {self.prenom}"
@@ -47,6 +50,7 @@ class Appointment(models.Model):
     
     # الخانة لي يعمرها الطبيب كي يكمل الفحص
     prix = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    est_paye = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

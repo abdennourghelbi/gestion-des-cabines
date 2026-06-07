@@ -189,7 +189,8 @@ export default function Signup({ onSuccess, onNavigateToLogin }: SignupProps) {
   };
 
   const finishSignupFlow = () => {
-    onSuccess(formData);
+    // Navigate to login page so doctor can log in with new credentials
+    onNavigateToLogin();
   };
 
   if (submitSuccess) {
@@ -220,7 +221,7 @@ export default function Signup({ onSuccess, onNavigateToLogin }: SignupProps) {
           </div>
 
           <button className="btn btn-primary btn-full-width" onClick={finishSignupFlow}>
-            Accéder au Tableau de Bord
+            Se connecter maintenant
             <ArrowRight size={18} />
           </button>
         </div>

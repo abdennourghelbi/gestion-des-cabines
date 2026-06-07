@@ -12,10 +12,14 @@ import {
   Sliders,
   ChevronRight,
   Stethoscope,
-  X
+  X,
+  Calendar,
+  User
 } from 'lucide-react';
 import { addSecretaire } from '../api/auth';
+import { getLiveQueue, updateQueueStatus, terminateAppointment, getCalendarData, getPatientsList, getPatientDetail, getFinanceStats } from '../api/appointments';
 import './Dashboard.css';
+import './CalendarView.css';
 
 interface DashboardProps {
   user: {
@@ -32,43 +36,138 @@ interface DashboardProps {
 }
 
 export default function Dashboard({ user, onLogout }: DashboardProps) {
-  const [activeTab, setActiveTab] = useState<'queue' | 'patients' | 'finance'>('queue');
+  const [activeTab, setActiveTab] = useState<'queue' | 'patients' | 'finance' | 'calendar'>('queue');
+
   
   // LIVE QUEUE STATE
-  const [queueList, setQueueList] = useState([
-    { id: 1, name: 'Brahimi Sofiane', time: '09:15', reason: 'Détartrage', num: 1, status: 'Chez le médecin' },
-    { id: 2, name: 'Chaoui Amina', time: '10:00', reason: 'Douleur Molaire', num: 2, status: 'En attente' },
-    { id: 3, name: 'Zitouni Karim', time: '10:30', reason: 'Extraction', num: 3, status: 'En attente' },
-    { id: 4, name: 'Boumaza Yasmine', time: '11:15', reason: 'Consultation Contrôle', num: 4, status: 'En attente' }
-  ]);
-  const [newQueueName, setNewQueueName] = useState('');
-  const [newQueueReason, setNewQueueReason] = useState('Consultation');
+  // LIVE QUEUE STATE (Connected to backend)
+  const [queueList, setQueueList] = useState<any[]>([]);
+  
+  // Termination state
+  const [terminatingQueueId, setTerminatingQueueId] = useState<number | null>(null);
+  const [consultationPrice, setConsultationPrice] = useState('2000');
+  
+  // Quick Add State (Removed)
+
+  // CALENDAR STATE
+  const [currentDate, setCurrentDate] = useState(new Date());
+  const [calendarData, setCalendarData] = useState<{
+    stats: { today_count: number, month_count: number },
+    appointments: any[]
+  }>({ stats: { today_count: 0, month_count: 0 }, appointments: [] });
+  const [selectedDayRdv, setSelectedDayRdv] = useState<{date: string, appointments: any[]} | null>(null);
+
+
+  const fetchDoctorQueue = async () => {
+    try {
+      const token = localStorage.getItem('clinix_access_token');
+      if (!token) return;
+      const data = await getLiveQueue(token);
+      setQueueList(data);
+      
+      const calData = await getCalendarData(token, currentDate.getMonth() + 1, currentDate.getFullYear());
+      setCalendarData(calData);
+
+      const finData = await getFinanceStats(token);
+      setFinanceData(finData);
+    } catch (error) {
+      console.error("Error fetching doctor queue:", error);
+    }
+  };
+
+  React.useEffect(() => {
+    fetchDoctorQueue();
+  }, [currentDate]);
 
   // PATIENTS REGISTER STATE
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedPatientId, setSelectedPatientId] = useState<number | null>(1);
-  const [patients, setPatients] = useState([
-    { id: 1, nom: 'Brahimi', prenom: 'Sofiane', naissance: '1988-05-14', tel: '0552345678', antecedents: 'Diabète Type 2', specialty_data: {} as Record<number, string> },
-    { id: 2, nom: 'Chaoui', prenom: 'Amina', naissance: '1995-11-23', tel: '0663456789', antecedents: 'Hypertension artérielle', specialty_data: {} as Record<number, string> },
-    { id: 3, nom: 'Zitouni', prenom: 'Karim', naissance: '1974-02-03', tel: '0774567890', antecedents: 'Aucun', specialty_data: {} as Record<number, string> },
-    { id: 4, nom: 'Boumaza', prenom: 'Yasmine', naissance: '2001-08-30', tel: '0558765432', antecedents: 'Allergie Pénicilline', specialty_data: {} as Record<number, string> }
-  ]);
+  const [patientsList, setPatientsList] = useState<any[]>([]);
+  const [selectedPatientId, setSelectedPatientId] = useState<number | null>(null);
+  const [patientDetail, setPatientDetail] = useState<any | null>(null);
+  const [patientActiveTab, setPatientActiveTab] = useState<'infos' | 'consultations' | 'rdvs' | 'documents'>('infos');
 
-  // Selected tooth matrix state (For Dental Clinics)
-  const [selectedTooth, setSelectedTooth] = useState<number | null>(null);
+  // Load Patients list
+  const fetchPatientsList = async () => {
+    try {
+      const token = localStorage.getItem('clinix_access_token');
+      if (!token) return;
+      const data = await getPatientsList(token);
+      setPatientsList(data);
+    } catch (error) {
+      console.error("Error fetching patients list:", error);
+    }
+  };
+
+  // Load Patient Detail
+  const fetchPatientDetail = async (id: number) => {
+    try {
+      const token = localStorage.getItem('clinix_access_token');
+      if (!token) return;
+      const data = await getPatientDetail(id, token);
+      setPatientDetail(data);
+    } catch (error) {
+      console.error("Error fetching patient detail:", error);
+    }
+  };
+
+  React.useEffect(() => {
+    fetchPatientsList();
+  }, []);
+
+  React.useEffect(() => {
+    if (selectedPatientId) {
+      fetchPatientDetail(selectedPatientId);
+      setPatientActiveTab('infos'); // reset tab on new selection
+    } else {
+      setPatientDetail(null);
+    }
+  }, [selectedPatientId]);
 
   // FINANCIAL LEDGER STATE
-  const [payments, setPayments] = useState([
-    { id: 1, patient: 'Brahimi Sofiane', total: 2000, paid: 2000, rest: 0, status: 'Payé', date: 'Aujourd\'hui' },
-    { id: 2, patient: 'Chaoui Amina', total: 6500, paid: 3000, rest: 3500, status: 'Partiellement payé', date: 'Aujourd\'hui' },
-    { id: 3, patient: 'Zitouni Karim', total: 4000, paid: 0, rest: 4000, status: 'Impayé', date: 'Hier' },
-    { id: 4, patient: 'Boumaza Yasmine', total: 2000, paid: 2000, rest: 0, status: 'Payé', date: 'Hier' }
-  ]);
+  const [financeData, setFinanceData] = useState<{
+    recette_aujourdhui: number;
+    recette_totale: number;
+    transactions: any[];
+    a_payer: any[];
+  }>({
+    recette_aujourdhui: 0,
+    recette_totale: 0,
+    transactions: [],
+    a_payer: []
+  });
 
-  // Form states for new payment recording
-  const [payTotal, setPayTotal] = useState('2000');
-  const [payPaid, setPayPaid] = useState('2000');
-  const [payPatient, setPayPatient] = useState('Brahimi Sofiane');
+  const [finSearchName, setFinSearchName] = useState('');
+  const [finTimeFilter, setFinTimeFilter] = useState<'all' | 'today' | 'week' | 'month'>('all');
+
+  const todayStr = new Date().toISOString().split('T')[0];
+  const filteredPayments = financeData.transactions.filter(pay => {
+    const matchesName = pay.patient.toLowerCase().includes(finSearchName.toLowerCase());
+    if (!matchesName) return false;
+
+    // Date format is "YYYY-MM-DD HH:MM"
+    const payDate = pay.date.substring(0, 10);
+
+    if (finTimeFilter === 'today') {
+      return payDate === todayStr;
+    } else if (finTimeFilter === 'week') {
+      const limitDate = new Date();
+      limitDate.setDate(limitDate.getDate() - 7);
+      const limitStr = limitDate.toISOString().split('T')[0];
+      return payDate >= limitStr;
+    } else if (finTimeFilter === 'month') {
+      const limitDate = new Date();
+      limitDate.setDate(limitDate.getDate() - 30);
+      const limitStr = limitDate.toISOString().split('T')[0];
+      return payDate >= limitStr;
+    }
+    return true;
+  });
+
+  const totalRevenue = financeData.recette_totale;
+  const monthlyRevenue = financeData.recette_aujourdhui;
+  const totalDues = financeData.a_payer.reduce((sum, p) => sum + parseFloat(p.prix), 0);
+
+  // Form states for new payment recording (Removed since Secretary handles payments)
 
   // Add Secretary Modal State
   const [showAddSecModal, setShowAddSecModal] = useState(false);
@@ -106,57 +205,16 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
     }
   };
 
-  // Handle adding patient to queue
-  const handleAddToQueue = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newQueueName.trim()) return;
-    
-    const nextNum = queueList.length > 0 ? Math.max(...queueList.map(q => q.num)) + 1 : 1;
-    const now = new Date();
-    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-
-    setQueueList(prev => [
-      ...prev,
-      {
-        id: Date.now(),
-        name: newQueueName,
-        time: timeStr,
-        reason: newQueueReason,
-        num: nextNum,
-        status: 'En attente'
-      }
-    ]);
-    setNewQueueName('');
-  };
-
   // Change queue status
-  const handleQueueStatusChange = (id: number, nextStatus: 'En attente' | 'Chez le médecin' | 'Terminé') => {
-    setQueueList(prev => prev.map(q => {
-      if (q.id === id) {
-        return { ...q, status: nextStatus };
-      }
-      return q;
-    }));
-  };
-
-  // Change individual tooth status
-  const handleToothStatusChange = (status: string) => {
-    if (selectedTooth === null || selectedPatientId === null) return;
-
-    setPatients(prev => prev.map(p => {
-      if (p.id === selectedPatientId) {
-        const updatedSpecialtyData = {
-          ...p.specialty_data,
-          [selectedTooth]: status
-        };
-        return {
-          ...p,
-          specialty_data: updatedSpecialtyData
-        };
-      }
-      return p;
-    }));
-    setSelectedTooth(null);
+  const handleQueueStatusChange = async (queueId: number, nextStatus: 'EN_ATTENTE' | 'PRESENT' | 'EN_CONSULT' | 'TERMINE') => {
+    try {
+      const token = localStorage.getItem('clinix_access_token');
+      if (!token) return;
+      await updateQueueStatus(queueId, nextStatus, token);
+      fetchData();
+    } catch (error) {
+      alert("Erreur de mise à jour");
+    }
   };
 
   // Record payment
@@ -184,13 +242,7 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
     ]);
   };
 
-  // Dental teeth arrays (Standard FDI Notation)
-  // Upper Teeth left-to-right (from patient view perspective, quadrant 1 & 2)
-  const upperTeeth = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28];
-  // Lower Teeth left-to-right (quadrant 4 & 3)
-  const lowerTeeth = [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38];
 
-  const currentPatient = patients.find(p => p.id === selectedPatientId);
 
   // Financial summary aggregations
   const totalInvoiced = payments.reduce((acc, curr) => acc + curr.total, 0);
@@ -216,19 +268,19 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
           >
             <Clock size={18} />
             <span>File d'attente</span>
-            {queueList.filter(q => q.status === 'En attente').length > 0 && (
+            {queueList.length > 0 && (
               <span className="badge-count">
-                {queueList.filter(q => q.status === 'En attente').length}
+                {queueList.length}
               </span>
             )}
           </button>
           
           <button 
             className={`nav-item ${activeTab === 'patients' ? 'active' : ''}`}
-            onClick={() => setActiveTab('patients')}
+            onClick={() => { setActiveTab('patients'); setSelectedPatientId(null); }}
           >
             <Users size={18} />
-            <span>Dossiers Médicaux</span>
+            <span>Patients</span>
           </button>
 
           <button 
@@ -237,6 +289,14 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
           >
             <DollarSign size={18} />
             <span>Caisse & Finances</span>
+          </button>
+
+          <button 
+            className={`nav-item ${activeTab === 'calendar' ? 'active' : ''}`}
+            onClick={() => setActiveTab('calendar')}
+          >
+            <Calendar size={18} />
+            <span>Calendrier</span>
           </button>
         </nav>
 
@@ -285,44 +345,44 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
           {/* TAB 1: LIVE QUEUE SYSTEM */}
           {activeTab === 'queue' && (
             <div className="tab-pane animate-fade-in">
-              <div className="pane-grid-2">
+              <div className="pane-grid-1">
                 {/* Left Side: Queue list */}
                 <div className="glass-panel content-card">
                   <div className="card-header">
                     <h2>File d'attente du jour</h2>
-                    <span className="patient-count-indicator">{queueList.filter(q => q.status !== 'Terminé').length} patients en attente</span>
+                    <span className="patient-count-indicator">{queueList.length} patients à voir</span>
                   </div>
 
                   <div className="queue-list-wrapper">
                     {queueList.map((item) => (
-                      <div key={item.id} className={`queue-list-item ${item.status === 'Chez le médecin' ? 'current-patient' : ''}`}>
-                        <div className="ticket-number">N° {item.num}</div>
+                      <div key={item.id} className={`queue-list-item ${item.etat_actuel === 'EN_CONSULT' ? 'current-patient' : ''}`}>
+                        <div className="ticket-number">N° {item.numero_passage}</div>
                         <div className="item-details">
-                          <div className="item-name">{item.name}</div>
+                          <div className="item-name">{item.rdv?.patient?.nom?.toUpperCase()} {item.rdv?.patient?.prenom}</div>
                           <div className="item-meta">
-                            <span>Arrivé à: {item.time}</span>
+                            <span>Planifié à: {item.rdv?.heure_rdv || '09:00'}</span>
                             <span className="dot-divider">&bull;</span>
-                            <span>Motif: {item.reason}</span>
+                            <span>Motif: {item.rdv?.motif || 'Consultation'}</span>
                           </div>
                         </div>
                         <div className="item-actions">
-                          {item.status === 'En attente' && (
+                          {item.etat_actuel === 'PRESENT' && (
                             <button 
                               className="btn btn-primary btn-sm"
-                              onClick={() => handleQueueStatusChange(item.id, 'Chez le médecin')}
+                              onClick={() => handleQueueStatusChange(item.id, 'EN_CONSULT')}
                             >
-                              Appeler en consultation
+                              Faire entrer
                             </button>
                           )}
-                          {item.status === 'Chez le médecin' && (
+                          {item.etat_actuel === 'EN_CONSULT' && (
                             <button 
                               className="btn btn-success btn-sm"
-                              onClick={() => handleQueueStatusChange(item.id, 'Terminé')}
+                              onClick={() => setTerminatingQueueId(item.id)}
                             >
-                              Terminer consultation
+                              Terminer
                             </button>
                           )}
-                          {item.status === 'Terminé' && (
+                          {item.etat_actuel === 'TERMINE' && (
                             <span className="status-tag success">Terminé</span>
                           )}
                         </div>
@@ -330,198 +390,300 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
                     ))}
                   </div>
                 </div>
-
-                {/* Right Side: Quick Add Patient to Queue */}
-                <div className="glass-panel content-card">
-                  <div className="card-header">
-                    <h2>Ajouter à la file d'attente</h2>
-                  </div>
-                  <form onSubmit={handleAddToQueue} className="quick-add-form">
-                    <div className="form-group">
-                      <label className="form-label">
-                        <Users size={16} /> Nom Complet du Patient
-                      </label>
-                      <input 
-                        type="text" 
-                        className="form-input" 
-                        placeholder="Ex: Benali Farid"
-                        value={newQueueName}
-                        onChange={(e) => setNewQueueName(e.target.value)}
-                        required
-                      />
-                    </div>
-                    
-                    <div className="form-group">
-                      <label className="form-label">
-                        <FileText size={16} /> Motif de Consultation
-                      </label>
-                      <select 
-                        className="form-input form-select"
-                        value={newQueueReason}
-                        onChange={(e) => setNewQueueReason(e.target.value)}
-                      >
-                        <option value="Consultation">Consultation standard</option>
-                        <option value="Détartrage">Détartrage</option>
-                        <option value="Douleur Molaire">Douleur dentaire</option>
-                        <option value="Orthodontie">Contrôle ODF</option>
-                        <option value="Extraction">Extraction chirurgicale</option>
-                      </select>
-                    </div>
-
-                    <button type="submit" className="btn btn-primary btn-full-width mt-10">
-                      <UserPlus size={18} />
-                      Enregistrer comme "Au cabinet"
-                    </button>
-                  </form>
-                </div>
               </div>
             </div>
           )}
 
-          {/* TAB 2: PATIENTS & INTERACTIVE TOOTH MATRIX */}
+          {/* TAB 2: PATIENTS SECTION */}
           {activeTab === 'patients' && (
             <div className="tab-pane animate-fade-in">
-              <div className="pane-grid-patients">
-                {/* Left Panel: Search & Patient List */}
-                <div className="glass-panel patient-list-card">
-                  <div className="patient-search-bar">
-                    <Search size={18} className="search-icon" />
-                    <input 
-                      type="text" 
-                      placeholder="Rechercher un patient (Nom, Tél)..."
-                      className="search-input"
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                    />
+              {!selectedPatientId ? (
+                /* Patient List View */
+                <div className="glass-panel content-card">
+                  <div className="card-header">
+                    <h2>Base de Données Patients</h2>
+                    <div className="patient-search-bar" style={{ width: '300px', margin: 0 }}>
+                      <Search size={18} className="search-icon" />
+                      <input 
+                        type="text" 
+                        placeholder="Rechercher (Nom, Prénom, Tél)..."
+                        className="search-input"
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                      />
+                    </div>
                   </div>
-
-                  <div className="patient-items-scroller">
-                    {patients
-                      .filter(p => `${p.nom} ${p.prenom}`.toLowerCase().includes(searchTerm.toLowerCase()))
-                      .map((p) => (
-                        <div 
-                          key={p.id} 
-                          className={`patient-item ${selectedPatientId === p.id ? 'active' : ''}`}
-                          onClick={() => setSelectedPatientId(p.id)}
-                        >
-                          <div className="patient-avatar-mini">{p.nom[0]}{p.prenom[0]}</div>
-                          <div className="patient-item-info">
-                            <div className="patient-item-name">{p.nom.toUpperCase()} {p.prenom}</div>
-                            <div className="patient-item-tel">{p.tel}</div>
-                          </div>
-                          <ChevronRight size={16} className="item-arrow" />
-                        </div>
-                      ))}
+                  <div className="table-responsive">
+                    <table className="ledger-table">
+                      <thead>
+                        <tr>
+                          <th>Nom & Prénom</th>
+                          <th>Date de Naissance</th>
+                          <th>Sexe</th>
+                          <th>Téléphone</th>
+                          <th className="text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {patientsList
+                          .filter(p => `${p.nom} ${p.prenom} ${p.telephone}`.toLowerCase().includes(searchTerm.toLowerCase()))
+                          .map((p) => (
+                            <tr key={p.id}>
+                              <td><strong>{p.nom.toUpperCase()} {p.prenom}</strong></td>
+                              <td>{p.date_naissance}</td>
+                              <td>{p.genre === 'M' ? 'Masculin' : p.genre === 'F' ? 'Féminin' : 'Autre'}</td>
+                              <td>{p.telephone || '—'}</td>
+                              <td className="text-right">
+                                <button className="btn btn-secondary btn-sm" onClick={() => setSelectedPatientId(p.id)}>
+                                  Ouvrir Dossier
+                                </button>
+                              </td>
+                            </tr>
+                        ))}
+                        {patientsList.length === 0 && (
+                          <tr><td colSpan={5} className="text-center text-muted py-20">Aucun patient trouvé.</td></tr>
+                        )}
+                      </tbody>
+                    </table>
                   </div>
                 </div>
-
-                {/* Right Panel: Medical file & interactive matrix */}
-                <div className="glass-panel patient-detail-card">
-                  {currentPatient ? (
-                    <div className="patient-detail-content">
-                      <div className="detail-header-panel">
-                        <h2>{currentPatient.nom.toUpperCase()} {currentPatient.prenom}</h2>
-                        <div className="detail-meta">
-                          <span>Né le: {currentPatient.naissance}</span>
-                          <span className="dot-divider">&bull;</span>
-                          <span>Tél: {currentPatient.tel}</span>
-                        </div>
-                        <div className="antecedents-banner">
-                          <strong>Antécédents médicaux :</strong> {currentPatient.antecedents || 'Aucun'}
+              ) : (
+                /* Patient Detail View */
+                <div className="glass-panel content-card animate-fade-in" style={{ padding: 0 }}>
+                  {patientDetail ? (
+                    <>
+                      <div style={{ padding: '20px', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
+                          <button className="btn btn-secondary btn-sm" onClick={() => setSelectedPatientId(null)}>
+                            &larr; Retour
+                          </button>
+                          <h2 style={{ margin: 0, fontSize: '20px' }}>
+                            {patientDetail.info.nom.toUpperCase()} {patientDetail.info.prenom}
+                          </h2>
                         </div>
                       </div>
+                      
+                      <div className="patient-tabs-nav" style={{ display: 'flex', borderBottom: '1px solid var(--border-color)', background: 'var(--bg-secondary)', padding: '10px 10px 0 10px', gap: '5px' }}>
+                        {[
+                          { id: 'infos', label: 'Infos Générales', icon: <User size={16} /> },
+                          { id: 'consultations', label: 'Consultations', icon: <Stethoscope size={16} /> },
+                          { id: 'rdvs', label: 'Rendez-vous', icon: <Calendar size={16} /> },
+                          { id: 'documents', label: 'Documents Médicaux', icon: <FileText size={16} /> }
+                        ].map(tab => (
+                          <button 
+                            key={tab.id}
+                            className={`nav-item ${patientActiveTab === tab.id ? 'active' : ''}`}
+                            style={{ 
+                              borderRadius: '8px 8px 0 0', 
+                              borderBottom: patientActiveTab === tab.id ? '3px solid var(--primary)' : '3px solid transparent', 
+                              flex: 1, 
+                              justifyContent: 'center',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '8px',
+                              padding: '12px 10px',
+                              background: patientActiveTab === tab.id ? 'var(--bg-primary)' : 'transparent',
+                              fontWeight: patientActiveTab === tab.id ? '600' : '500',
+                              color: patientActiveTab === tab.id ? 'var(--primary)' : 'var(--text-muted)'
+                            }}
+                            onClick={() => setPatientActiveTab(tab.id as any)}
+                          >
+                            {tab.icon}
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
 
-                      {/* Tooth Matrix section (shown for Dentistry specialites) */}
-                      <div className="tooth-matrix-section">
-                        <div className="section-title-wrapper">
-                          <Sliders size={18} className="section-title-icon" />
-                          <h3>Schéma Dentaire Interactif (specialty_data)</h3>
-                        </div>
-                        <p className="matrix-helper-text">
-                          Sélectionnez une dent dans le quadrant ci-dessous pour modifier son statut thérapeutique.
-                        </p>
+                      <div className="patient-tab-content" style={{ padding: '20px' }}>
+                        {patientActiveTab === 'infos' && (
+                          <div className="form-row-2">
+                            <div className="form-group"><label className="form-label">Nom</label><div className="form-input" style={{ background: 'var(--bg-secondary)' }}>{patientDetail.info.nom}</div></div>
+                            <div className="form-group"><label className="form-label">Prénom</label><div className="form-input" style={{ background: 'var(--bg-secondary)' }}>{patientDetail.info.prenom}</div></div>
+                            <div className="form-group"><label className="form-label">Date de Naissance</label><div className="form-input" style={{ background: 'var(--bg-secondary)' }}>{patientDetail.info.date_naissance}</div></div>
+                            <div className="form-group"><label className="form-label">Sexe</label><div className="form-input" style={{ background: 'var(--bg-secondary)' }}>{patientDetail.info.genre}</div></div>
+                            <div className="form-group"><label className="form-label">Téléphone</label><div className="form-input" style={{ background: 'var(--bg-secondary)' }}>{patientDetail.info.telephone || '—'}</div></div>
+                            
+                            <div className="form-group"><label className="form-label">Poids (kg)</label><div className="form-input" style={{ background: 'var(--bg-secondary)' }}>{patientDetail.info.poids || '—'}</div></div>
+                            <div className="form-group"><label className="form-label">Taille (cm)</label><div className="form-input" style={{ background: 'var(--bg-secondary)' }}>{patientDetail.info.taille || '—'}</div></div>
 
-                        <div className="matrix-visual-container">
-                          {/* Upper Jaw Row */}
-                          <div className="tooth-row upper-jaw">
-                            <span className="jaw-label">Maxillaire</span>
-                            {upperTeeth.map(num => {
-                              const toothStatus = currentPatient.specialty_data[num] || 'Sain';
-                              return (
-                                <button
-                                  key={num}
-                                  className={`tooth-btn status-${toothStatus.toLowerCase()} ${selectedTooth === num ? 'selected' : ''}`}
-                                  onClick={() => setSelectedTooth(num)}
-                                  title={`Dent ${num} (${toothStatus})`}
-                                >
-                                  <div className="tooth-num">{num}</div>
-                                  <div className="tooth-body"></div>
-                                </button>
-                              );
-                            })}
-                          </div>
-
-                          {/* Lower Jaw Row */}
-                          <div className="tooth-row lower-jaw">
-                            <span className="jaw-label">Mandibule</span>
-                            {lowerTeeth.map(num => {
-                              const toothStatus = currentPatient.specialty_data[num] || 'Sain';
-                              return (
-                                <button
-                                  key={num}
-                                  className={`tooth-btn status-${toothStatus.toLowerCase()} ${selectedTooth === num ? 'selected' : ''}`}
-                                  onClick={() => setSelectedTooth(num)}
-                                  title={`Dent ${num} (${toothStatus})`}
-                                >
-                                  <div className="tooth-num">{num}</div>
-                                  <div className="tooth-body"></div>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        {/* Tooth status editor panel */}
-                        {selectedTooth !== null && (
-                          <div className="tooth-status-picker glass-panel animate-fade-in">
-                            <h4>Configurer la dent N°{selectedTooth} :</h4>
-                            <div className="status-options-grid">
-                              <button className="status-pick sain" onClick={() => handleToothStatusChange('Sain')}>Sain</button>
-                              <button className="status-pick carie" onClick={() => handleToothStatusChange('Carie')}>Carie</button>
-                              <button className="status-pick couronne" onClick={() => handleToothStatusChange('Couronne')}>Couronne</button>
-                              <button className="status-pick obture" onClick={() => handleToothStatusChange('Obturé')}>Obturé / Plombé</button>
-                              <button className="status-pick manquante" onClick={() => handleToothStatusChange('Manquante')}>Manquante</button>
+                            <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                              <label className="form-label">Antécédents Médicaux</label>
+                              <div className="form-input" style={{ background: 'var(--bg-secondary)', minHeight: '80px' }}>
+                                {patientDetail.info.antecedents || 'Aucun antécédent médical renseigné.'}
+                              </div>
                             </div>
-                            <button className="btn btn-secondary btn-sm mt-10" onClick={() => setSelectedTooth(null)}>
-                              Annuler
-                            </button>
                           </div>
                         )}
 
-                        {/* Tooth status summary legends */}
-                        <div className="matrix-legends">
-                          <div className="legend-item"><span className="legend-dot status-sain"></span> Sain</div>
-                          <div className="legend-item"><span className="legend-dot status-carie"></span> Carie</div>
-                          <div className="legend-item"><span className="legend-dot status-couronne"></span> Couronne</div>
-                          <div className="legend-item"><span className="legend-dot status-obture"></span> Obturé</div>
-                          <div className="legend-item"><span className="legend-dot status-manquante"></span> Manquante</div>
-                        </div>
+                        {patientActiveTab === 'consultations' && (
+                          <div className="table-responsive">
+                            <table className="ledger-table">
+                              <thead>
+                                <tr>
+                                  <th>Date</th>
+                                  <th>Motif</th>
+                                  <th>Médecin</th>
+                                  <th>Prix Payé</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {patientDetail.consultations.length === 0 ? (
+                                  <tr><td colSpan={4} className="text-center text-muted py-20">Aucune consultation terminée.</td></tr>
+                                ) : patientDetail.consultations.map((c: any) => (
+                                  <tr key={c.id}>
+                                    <td>{c.date} à {c.heure.substring(0, 5)}</td>
+                                    <td>{c.motif}</td>
+                                    <td>Dr. {c.medecin}</td>
+                                    <td><strong className="text-success">{c.prix} DA</strong></td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+
+                        {patientActiveTab === 'rdvs' && (
+                          <div className="table-responsive">
+                            <table className="ledger-table">
+                              <thead>
+                                <tr>
+                                  <th>Date & Heure</th>
+                                  <th>Motif</th>
+                                  <th>Médecin</th>
+                                  <th>Statut</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {patientDetail.rdvs.length === 0 ? (
+                                  <tr><td colSpan={4} className="text-center text-muted py-20">Aucun rendez-vous.</td></tr>
+                                ) : patientDetail.rdvs.map((r: any) => (
+                                  <tr key={r.id}>
+                                    <td>{r.date} à {r.heure.substring(0, 5)}</td>
+                                    <td>{r.motif}</td>
+                                    <td>Dr. {r.medecin}</td>
+                                    <td><span className={`status-tag ${r.statut === 'TERMINE' ? 'success' : r.statut === 'ANNULE' ? 'danger' : 'info'}`}>{r.statut}</span></td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+
+                        {patientActiveTab === 'documents' && (
+                          <div className="empty-state">
+                            <FileText size={40} className="text-muted" style={{ opacity: 0.5 }} />
+                            <h3>Aucun document médical</h3>
+                            <p>Les fonctionnalités de gestion de documents (Ordonnances, Analyses, Radios) seront ajoutées prochainement.</p>
+                          </div>
+                        )}
                       </div>
-                    </div>
+                    </>
                   ) : (
-                    <div className="no-patient-selected">
-                      <Users size={48} className="placeholder-icon" />
-                      <p>Veuillez sélectionner un patient à gauche pour voir son dossier et son schéma dentaire.</p>
-                    </div>
+                    <div style={{ padding: '40px', textAlign: 'center' }}>Chargement du dossier...</div>
                   )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 3: CALENDAR */}
+          {activeTab === 'calendar' && (
+            <div className="tab-pane animate-fade-in">
+              <div className="finance-summary-grid">
+                <div className="glass-panel stats-card">
+                  <div className="stats-icon-box invoiced">
+                    <Calendar size={20} />
+                  </div>
+                  <div className="stats-data">
+                    <span className="stats-title">RDV ce mois-ci</span>
+                    <span className="stats-value">{calendarData.stats.month_count}</span>
+                  </div>
+                </div>
+                <div className="glass-panel stats-card">
+                  <div className="stats-icon-box collected">
+                    <Clock size={20} />
+                  </div>
+                  <div className="stats-data">
+                    <span className="stats-title">RDV aujourd'hui</span>
+                    <span className="stats-value">{calendarData.stats.today_count}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="calendar-full-view mt-20" style={{ height: '700px' }}>
+                <div className="calendar-header-toolbar">
+                  <h2 className="calendar-current-month">
+                    {currentDate.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}
+                  </h2>
+                  <div className="calendar-nav-controls">
+                    <button className="calendar-today-btn" onClick={() => setCurrentDate(new Date())}>Aujourd'hui</button>
+                    <button className="calendar-nav-btn" onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1))}>
+                      &lt;
+                    </button>
+                    <button className="calendar-nav-btn" onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1))}>
+                      &gt;
+                    </button>
+                  </div>
+                </div>
+
+                <div className="calendar-grid-wrapper">
+                  <div className="calendar-days-header">
+                    {['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'].map(d => (
+                      <div key={d} className="calendar-day-name">{d}</div>
+                    ))}
+                  </div>
+                  
+                  <div className="calendar-month-grid">
+                    {/* Empty cells before month start */}
+                    {Array.from({ length: new Date(currentDate.getFullYear(), currentDate.getMonth(), 1).getDay() }).map((_, i) => (
+                      <div key={`empty-${i}`} className="calendar-cell other-month"></div>
+                    ))}
+
+                    {/* Month days */}
+                    {Array.from({ length: new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate() }).map((_, i) => {
+                      const day = i + 1;
+                      const dateStr = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                      const dayRdvs = calendarData.appointments.filter(a => a.date_rdv === dateStr);
+                      const isToday = dateStr === new Date().toISOString().split('T')[0];
+                      
+                      return (
+                        <div 
+                          key={day} 
+                          className={`calendar-cell ${isToday ? 'is-today' : ''}`}
+                          onClick={() => setSelectedDayRdv({ date: dateStr, appointments: dayRdvs })}
+                        >
+                          <div className="calendar-date-header">
+                            <span className="calendar-date-number">{day}</span>
+                          </div>
+                          <div className="calendar-events-container">
+                            {dayRdvs.slice(0, 4).map(rdv => (
+                              <div key={rdv.id} className={`calendar-event-block event-status-${rdv.statut.toLowerCase()}`}>
+                                <span className="calendar-event-time">{rdv.heure_rdv.substring(0, 5)}</span>
+                                <span className="calendar-event-title">{rdv.patient?.nom} {rdv.patient?.prenom}</span>
+                              </div>
+                            ))}
+                            {dayRdvs.length > 4 && (
+                              <div className="calendar-more-events">+{dayRdvs.length - 4} autres</div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                    
+                    {/* Empty cells after month end */}
+                    {Array.from({ length: 42 - (new Date(currentDate.getFullYear(), currentDate.getMonth(), 1).getDay() + new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate()) }).map((_, i) => (
+                      <div key={`empty-end-${i}`} className="calendar-cell other-month"></div>
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* TAB 3: FINANCE & SPLIT-PAYMENTS */}
+          {/* TAB 4: FINANCE & SPLIT-PAYMENTS */}
           {activeTab === 'finance' && (
             <div className="tab-pane animate-fade-in">
+              {/* Top stats panels */}
               {/* Top stats panels */}
               <div className="finance-summary-grid">
                 <div className="glass-panel stats-card">
@@ -529,8 +691,8 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
                     <TrendingUp size={20} />
                   </div>
                   <div className="stats-data">
-                    <span className="stats-title">Facturé Total</span>
-                    <span className="stats-value">{totalInvoiced.toLocaleString()} DA</span>
+                    <span className="stats-title">Revenu Global Encaissé</span>
+                    <span className="stats-value">{totalRevenue.toLocaleString()} DA</span>
                   </div>
                 </div>
 
@@ -539,8 +701,8 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
                     <Check size={20} />
                   </div>
                   <div className="stats-data">
-                    <span className="stats-title">Recouvré</span>
-                    <span className="stats-value">{totalCollected.toLocaleString()} DA</span>
+                    <span className="stats-title">Revenu d'Aujourd'hui</span>
+                    <span className="stats-value">{monthlyRevenue.toLocaleString()} DA</span>
                   </div>
                 </div>
 
@@ -549,48 +711,34 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
                     <Clock size={20} />
                   </div>
                   <div className="stats-data">
-                    <span className="stats-title">Restant à percevoir</span>
-                    <span className="stats-value">{totalRemaining.toLocaleString()} DA</span>
+                    <span className="stats-title">Total Restant à Percevoir</span>
+                    <span className="stats-value">{totalDues.toLocaleString()} DA</span>
                   </div>
                 </div>
               </div>
 
-              <div className="pane-grid-2">
-                {/* Payments Ledger table */}
-                <div className="glass-panel content-card">
+              {/* A PAYER SECTION */}
+              {financeData.a_payer.length > 0 && (
+                <div className="glass-panel content-card mt-20" style={{ border: '1px solid #e74c3c' }}>
                   <div className="card-header">
-                    <h2>Journal des transactions (Split Payments)</h2>
+                    <h2 style={{ color: '#e74c3c' }}>En Attente de Paiement</h2>
                   </div>
-                  
                   <div className="table-responsive">
                     <table className="ledger-table">
                       <thead>
                         <tr>
                           <th>Patient</th>
-                          <th>Montant Invoiced</th>
-                          <th>Payé (DA)</th>
-                          <th>Dû (DA)</th>
-                          <th>Statut</th>
-                          <th>Date</th>
+                          <th>Motif</th>
+                          <th>Prix</th>
+                          <th>Date & Heure</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {payments.map(pay => (
+                        {financeData.a_payer.map(pay => (
                           <tr key={pay.id}>
                             <td><strong>{pay.patient}</strong></td>
-                            <td>{pay.total.toLocaleString()} DA</td>
-                            <td className="text-success">{pay.paid.toLocaleString()} DA</td>
-                            <td className={pay.rest > 0 ? "text-danger" : "text-muted"}>
-                              {pay.rest.toLocaleString()} DA
-                            </td>
-                            <td>
-                              <span className={`status-tag ${
-                                pay.status === 'Payé' ? 'success' : 
-                                pay.status === 'Partiellement payé' ? 'warning' : 'danger'
-                              }`}>
-                                {pay.status}
-                              </span>
-                            </td>
+                            <td>{pay.motif}</td>
+                            <td><strong style={{ color: '#e74c3c' }}>{pay.prix} DA</strong></td>
                             <td>{pay.date}</td>
                           </tr>
                         ))}
@@ -598,67 +746,116 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
                     </table>
                   </div>
                 </div>
+              )}
 
-                {/* Record New Payment Form */}
+              <div className="pane-grid-2 mt-20">
+                {/* 1. VISUAL REVENUE GRAPH */}
                 <div className="glass-panel content-card">
                   <div className="card-header">
-                    <h2>Enregistrer un paiement</h2>
+                    <h2>Graphique des revenus par temps</h2>
                   </div>
-                  <form onSubmit={handleAddPayment} className="payment-record-form">
+                  <div className="chart-container">
+                    <div style={{ height: '160px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
+                      Données insuffisantes pour le graphique
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2. TRANSACTION FILTERS */}
+                <div className="glass-panel content-card">
+                  <div className="card-header">
+                    <h2>Filtres des transactions</h2>
+                  </div>
+                  <div className="filters-form">
                     <div className="form-group">
-                      <label className="form-label">Patient débiteur</label>
-                      <select 
-                        className="form-input form-select"
-                        value={payPatient}
-                        onChange={(e) => setPayPatient(e.target.value)}
-                      >
-                        {patients.map(p => (
-                          <option key={p.id} value={`${p.nom} ${p.prenom}`}>
-                            {p.nom.toUpperCase()} {p.prenom}
-                          </option>
-                        ))}
-                      </select>
+                      <label className="form-label">
+                        <Search size={14} /> Rechercher par Patient
+                      </label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        placeholder="Entrez le nom du patient..."
+                        value={finSearchName}
+                        onChange={(e) => setFinSearchName(e.target.value)}
+                      />
                     </div>
 
-                    <div className="form-row-2">
-                      <div className="form-group">
-                        <label className="form-label">Montant Total Consultation (DA)</label>
-                        <input 
-                          type="number" 
-                          className="form-input"
-                          value={payTotal}
-                          onChange={(e) => setPayTotal(e.target.value)}
-                          required
-                        />
-                      </div>
-                      <div className="form-group">
-                        <label className="form-label">Montant Versé (DA)</label>
-                        <input 
-                          type="number" 
-                          className="form-input"
-                          value={payPaid}
-                          onChange={(e) => setPayPaid(e.target.value)}
-                          required
-                        />
+                    <div className="form-group">
+                      <label className="form-label">
+                        <Filter size={14} /> Période Temporelle
+                      </label>
+                      <div className="time-filter-buttons">
+                        <button
+                          className={`btn btn-sm ${finTimeFilter === 'all' ? 'btn-primary' : 'btn-secondary'}`}
+                          onClick={() => setFinTimeFilter('all')}
+                        >
+                          Tout l'historique
+                        </button>
+                        <button
+                          className={`btn btn-sm ${finTimeFilter === 'today' ? 'btn-primary' : 'btn-secondary'}`}
+                          onClick={() => setFinTimeFilter('today')}
+                        >
+                          Aujourd'hui
+                        </button>
+                        <button
+                          className={`btn btn-sm ${finTimeFilter === 'week' ? 'btn-primary' : 'btn-secondary'}`}
+                          onClick={() => setFinTimeFilter('week')}
+                        >
+                          Cette semaine
+                        </button>
+                        <button
+                          className={`btn btn-sm ${finTimeFilter === 'month' ? 'btn-primary' : 'btn-secondary'}`}
+                          onClick={() => setFinTimeFilter('month')}
+                        >
+                          Ce mois
+                        </button>
                       </div>
                     </div>
-
-                    <div className="payment-calculation-summary">
-                      <div className="calc-row">
-                        <span>Montant dû restant :</span>
-                        <strong className="text-danger">
-                          {(Number(payTotal) - Number(payPaid) >= 0 ? Number(payTotal) - Number(payPaid) : 0).toLocaleString()} DA
-                        </strong>
-                      </div>
-                    </div>
-
-                    <button type="submit" className="btn btn-primary btn-full-width mt-10">
-                      <Check size={18} />
-                      Enregistrer la transaction
-                    </button>
-                  </form>
+                  </div>
                 </div>
               </div>
+
+              {/* TRANSACTIONS HISTORY TABLE */}
+              <div className="glass-panel content-card mt-20">
+                <div className="card-header">
+                  <h2>Historique détaillé des transactions</h2>
+                  <span className="patient-count-indicator">
+                    {filteredPayments.length} transactions trouvées
+                  </span>
+                </div>
+
+                <div className="table-responsive">
+                  <table className="ledger-table">
+                    <thead>
+                      <tr>
+                        <th>Date & Heure</th>
+                        <th>Patient</th>
+                        <th>Motif</th>
+                        <th>Prix (DA)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredPayments.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="text-center text-muted py-20">
+                            Aucune transaction ne correspond aux critères de recherche.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredPayments.map((pay) => (
+                          <tr key={pay.id}>
+                            <td>{pay.date}</td>
+                            <td><strong>{pay.patient}</strong></td>
+                            <td>{pay.motif}</td>
+                            <td className="text-success" style={{ fontWeight: 'bold' }}>{pay.prix} DA</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
             </div>
           )}
         </div>
@@ -709,6 +906,98 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
                 {isSubmittingSec ? 'Ajout en cours...' : 'Ajouter'}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Terminate Appointment Modal */}
+      {terminatingQueueId && (
+        <div className="modal-overlay animate-fade-in" style={{
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, 
+          backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1000, 
+          display: 'flex', alignItems: 'center', justifyContent: 'center'
+        }}>
+          <div className="glass-panel" style={{ width: '400px', padding: '30px', position: 'relative' }}>
+            <button 
+              className="btn-icon-only" 
+              style={{ position: 'absolute', top: '20px', right: '20px' }}
+              onClick={() => setTerminatingQueueId(null)}
+            >
+              <X size={20} />
+            </button>
+            <h2 style={{ marginBottom: '10px' }}>Terminer la Consultation</h2>
+            <p className="text-muted" style={{ marginBottom: '20px', fontSize: '14px' }}>
+              Veuillez saisir le prix de la prestation. Le rendez-vous sera envoyé à la caisse.
+            </p>
+            
+            <form onSubmit={handleTerminateSubmit}>
+              <div className="form-group" style={{ marginBottom: '20px' }}>
+                <label className="form-label">Prix de la consultation (DA)</label>
+                <input 
+                  type="number" 
+                  className="form-input" 
+                  value={consultationPrice} 
+                  onChange={(e) => setConsultationPrice(e.target.value)} 
+                  required 
+                  min="0"
+                  step="100"
+                />
+              </div>
+              <button type="submit" className="btn btn-success btn-full-width">
+                <Check size={18} /> Valider et Terminer
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Day Details (Read-only for doctor for now) */}
+      {selectedDayRdv && (
+        <div className="modal-overlay animate-fade-in" style={{
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, 
+          backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1000, 
+          display: 'flex', alignItems: 'center', justifyContent: 'center'
+        }}>
+          <div className="glass-panel" style={{ width: '600px', maxHeight: '80vh', overflowY: 'auto', padding: '30px', position: 'relative' }}>
+            <button 
+              className="btn-icon-only" 
+              style={{ position: 'absolute', top: '20px', right: '20px' }}
+              onClick={() => setSelectedDayRdv(null)}
+            >
+              <X size={20} />
+            </button>
+            <h2 style={{ marginBottom: '20px' }}>Rendez-vous du {selectedDayRdv.date}</h2>
+
+            {selectedDayRdv.appointments.length === 0 ? (
+              <p className="text-muted">Aucun rendez-vous pour ce jour.</p>
+            ) : (
+              <div className="table-responsive">
+                <table className="ledger-table">
+                  <thead>
+                    <tr>
+                      <th>Patient</th>
+                      <th>Heure</th>
+                      <th>Motif</th>
+                      <th>Statut</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selectedDayRdv.appointments.map(appt => (
+                      <tr key={appt.id}>
+                        <td>{appt.patient?.nom?.toUpperCase()} {appt.patient?.prenom}</td>
+                        <td>{appt.heure_rdv}</td>
+                        <td>{appt.motif}</td>
+                        <td>
+                          <span className={`status-tag ${appt.statut === 'TERMINE' ? 'success' : 'info'}`}>
+                            {appt.statut}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}

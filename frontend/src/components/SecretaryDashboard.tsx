@@ -22,9 +22,13 @@ import {
   cancelRendezVous,
   reportRendezVous,
   updateQueueStatus,
-  reorderQueue
+  reorderQueue,
+  getCalendarData,
+  getFinanceStats,
+  payAppointment
 } from '../api/appointments';
 import './SecretaryDashboard.css';
+import './CalendarView.css';
 
 interface SecretaryDashboardProps {
   user: {
@@ -40,8 +44,17 @@ interface SecretaryDashboardProps {
 }
 
 export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboardProps) {
-  const [activeTab, setActiveTab] = useState<'rdv' | 'finance'>('rdv');
+  const [activeTab, setActiveTab] = useState<'rdv' | 'finance' | 'calendar'>('rdv');
   const [loading, setLoading] = useState(true);
+
+  // ==================== STATE: CALENDAR ====================
+  const [currentDate, setCurrentDate] = useState(new Date());
+  const [calendarData, setCalendarData] = useState<{
+    stats: { today_count: number, month_count: number },
+    appointments: any[]
+  }>({ stats: { today_count: 0, month_count: 0 }, appointments: [] });
+  const [selectedDayRdv, setSelectedDayRdv] = useState<{date: string, appointments: any[]} | null>(null);
+
 
   // ==================== STATE: RENDEZ-VOUS & QUEUE ====================
   const [queueList, setQueueList] = useState<any[]>([]);
@@ -69,16 +82,17 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
   const [reportTime, setReportTime] = useState('');
 
   // ==================== STATE: FINANCE & TRANSACTIONS ====================
-  const [payments] = useState([
-    { id: 1, patient: 'Brahimi Sofiane', total: 2000, paid: 2000, rest: 0, status: 'Payé', date: '2026-06-05', time: '10:30' },
-    { id: 2, patient: 'Chaoui Amina', total: 6500, paid: 3000, rest: 3500, status: 'Partiellement payé', date: '2026-06-05', time: '11:45' },
-    { id: 3, patient: 'Boumaza Yasmine', total: 2000, paid: 2000, rest: 0, status: 'Payé', date: '2026-06-04', time: '15:20' },
-    { id: 4, patient: 'Zitouni Karim', total: 4000, paid: 0, rest: 4000, status: 'Impayé', date: '2026-06-04', time: '11:10' },
-    { id: 5, patient: 'Ghozali Meriem', total: 5000, paid: 5000, rest: 0, status: 'Payé', date: '2026-06-02', time: '09:45' },
-    { id: 6, patient: 'Mebarki Sidali', total: 3000, paid: 3000, rest: 0, status: 'Payé', date: '2026-06-01', time: '16:00' },
-    { id: 7, patient: 'Hammadi Fatiha', total: 8000, paid: 4000, rest: 4000, status: 'Partiellement payé', date: '2026-05-28', time: '10:15' },
-    { id: 8, patient: 'Belkacem Yacine', total: 2500, paid: 2500, rest: 0, status: 'Payé', date: '2026-05-25', time: '14:30' },
-  ]);
+  const [financeData, setFinanceData] = useState<{
+    recette_aujourdhui: number;
+    recette_totale: number;
+    transactions: any[];
+    a_payer: any[];
+  }>({
+    recette_aujourdhui: 0,
+    recette_totale: 0,
+    transactions: [],
+    a_payer: []
+  });
 
   // Filters for Transactions
   const [finSearchName, setFinSearchName] = useState('');
@@ -90,15 +104,19 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
       const token = localStorage.getItem('clinix_access_token');
       if (!token) return;
 
-      const [queueData, planningData] = await Promise.all([
+      const [queueData, planningData, calData, finData] = await Promise.all([
         getLiveQueue(token),
-        getPlanning(token)
+        getPlanning(token),
+        getCalendarData(token, currentDate.getMonth() + 1, currentDate.getFullYear()),
+        getFinanceStats(token)
       ]);
 
       // Sort queue items by passage number
       const sortedQueue = [...queueData].sort((a, b) => a.numero_passage - b.numero_passage);
       setQueueList(sortedQueue);
       setAppointments(planningData);
+      setCalendarData(calData);
+      setFinanceData(finData);
     } catch (error) {
       console.error("Error fetching data:", error);
     } finally {
@@ -108,7 +126,7 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
 
   useEffect(() => {
     fetchData();
-  }, []);
+  }, [currentDate]);
 
   // ==================== ACTIONS: RENDEZ-VOUS & QUEUE ====================
 
@@ -158,7 +176,7 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
   };
 
   // Change active queue item status
-  const handleQueueStatusChange = async (queueId: number, nextStatus: 'En attente' | 'Chez le médecin' | 'Terminé') => {
+  const handleQueueStatusChange = async (queueId: number, nextStatus: 'EN_ATTENTE' | 'PRESENT' | 'EN_CONSULT' | 'TERMINE') => {
     try {
       const token = localStorage.getItem('clinix_access_token');
       if (!token) return;
@@ -235,6 +253,21 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
     e.dataTransfer.effectAllowed = 'move';
   };
 
+  // ==================== ACTIONS: FINANCE ====================
+  const handlePayAppointment = async (rdvId: number) => {
+    try {
+      const token = localStorage.getItem('clinix_access_token');
+      if (!token) return;
+
+      await payAppointment(rdvId, token);
+      alert('Paiement validé avec succès !');
+      fetchData(); // Refresh data to move it to transactions
+    } catch (error) {
+      console.error("Error paying appointment:", error);
+      alert("Erreur lors de la validation du paiement");
+    }
+  };
+
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
   };
@@ -271,34 +304,33 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
   const todayStr = new Date().toISOString().split('T')[0];
 
   // Filtered Payments
-  const filteredPayments = payments.filter(pay => {
+  const filteredPayments = financeData.transactions.filter(pay => {
     const matchesName = pay.patient.toLowerCase().includes(finSearchName.toLowerCase());
     if (!matchesName) return false;
 
+    // Date format is "YYYY-MM-DD HH:MM"
+    const payDate = pay.date.substring(0, 10);
+
     if (finTimeFilter === 'today') {
-      return pay.date === todayStr;
+      return payDate === todayStr;
     } else if (finTimeFilter === 'week') {
-      // Date within last 7 days
       const limitDate = new Date();
       limitDate.setDate(limitDate.getDate() - 7);
       const limitStr = limitDate.toISOString().split('T')[0];
-      return pay.date >= limitStr;
+      return payDate >= limitStr;
     } else if (finTimeFilter === 'month') {
-      // Date within last 30 days
       const limitDate = new Date();
       limitDate.setDate(limitDate.getDate() - 30);
       const limitStr = limitDate.toISOString().split('T')[0];
-      return pay.date >= limitStr;
+      return payDate >= limitStr;
     }
     return true;
   });
 
   // Financial Stats Totals
-  const totalRevenue = payments.reduce((sum, p) => sum + p.paid, 0);
-  const monthlyRevenue = payments
-    .filter(p => p.date.startsWith(todayStr.substring(0, 7)))
-    .reduce((sum, p) => sum + p.paid, 0);
-  const totalDues = payments.reduce((sum, p) => sum + p.rest, 0);
+  const totalRevenue = financeData.recette_totale;
+  const monthlyRevenue = financeData.recette_aujourdhui; // Using this as today revenue conceptually 
+  const totalDues = financeData.a_payer.reduce((sum, p) => sum + parseFloat(p.prix), 0);
 
   // Graph Data
   const graphData = [
@@ -345,19 +377,37 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
           >
             <Clock size={18} />
             <span>Rendez-vous & File</span>
-            {queueList.filter(q => q.etat_actuel === 'En attente').length > 0 && (
+            {queueList.filter(q => q.etat_actuel === 'EN_ATTENTE' || q.etat_actuel === 'PRESENT').length > 0 && (
               <span className="badge-count">
-                {queueList.filter(q => q.etat_actuel === 'En attente').length}
+                {queueList.filter(q => q.etat_actuel === 'EN_ATTENTE' || q.etat_actuel === 'PRESENT').length}
               </span>
             )}
           </button>
 
           <button
+            className={`nav-item ${activeTab === 'calendar' ? 'active' : ''}`}
+            onClick={() => setActiveTab('calendar')}
+          >
+            <Calendar size={18} />
+            <span>Calendrier</span>
+          </button>
+
+          <button
             className={`nav-item ${activeTab === 'finance' ? 'active' : ''}`}
             onClick={() => setActiveTab('finance')}
+            style={{ position: 'relative' }}
           >
             <DollarSign size={18} />
             <span>Statistiques & Caisse</span>
+            {financeData.a_payer.length > 0 && (
+              <span style={{
+                position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)',
+                background: '#e74c3c', color: 'white', borderRadius: '50%', width: '20px', height: '20px',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', fontWeight: 'bold'
+              }}>
+                {financeData.a_payer.length}
+              </span>
+            )}
           </button>
         </nav>
 
@@ -414,7 +464,7 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                           <span className="patient-count-indicator">
-                            {queueList.filter(q => q.etat_actuel !== 'Terminé').length} patients au cabinet
+                            {queueList.filter(q => q.etat_actuel !== 'TERMINE').length} patients au cabinet
                           </span>
                           <button
                             className="btn btn-primary btn-sm flex-align-center"
@@ -446,7 +496,7 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                                 onDrop={(e) => handleDrop(e, idx)}
                                 onDragEnd={() => setDraggedIdx(null)}
                                 className={`queue-list-item draggable-ticket ${
-                                  item.etat_actuel === 'Chez le médecin' ? 'current-patient' : ''
+                                  item.etat_actuel === 'EN_CONSULT' ? 'current-patient' : ''
                                 } ${draggedIdx === idx ? 'dragging' : ''}`}
                               >
                                 <div className="drag-handle-dots" title="Glisser pour réorganiser">
@@ -475,23 +525,26 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                                   </div>
                                 </div>
                                 <div className="item-actions">
-                                  {item.etat_actuel === 'En attente' && (
+                                  {item.etat_actuel === 'EN_ATTENTE' && (
                                     <button
                                       className="btn btn-primary btn-sm"
-                                      onClick={() => handleQueueStatusChange(item.id, 'Chez le médecin')}
+                                      onClick={() => handleQueueStatusChange(item.id, 'PRESENT')}
                                     >
-                                      Appeler
+                                      Patient Arrivé
                                     </button>
                                   )}
-                                  {item.etat_actuel === 'Chez le médecin' && (
+                                  {item.etat_actuel === 'PRESENT' && (
                                     <button
                                       className="btn btn-success btn-sm"
-                                      onClick={() => handleQueueStatusChange(item.id, 'Terminé')}
+                                      onClick={() => handleQueueStatusChange(item.id, 'EN_CONSULT')}
                                     >
-                                      Terminer
+                                      Faire entrer
                                     </button>
                                   )}
-                                  {item.etat_actuel === 'Terminé' && (
+                                  {item.etat_actuel === 'EN_CONSULT' && (
+                                    <span className="status-tag warning">En Consultation</span>
+                                  )}
+                                  {item.etat_actuel === 'TERMINE' && (
                                     <span className="status-tag success">Terminé</span>
                                   )}
                                 </div>
@@ -510,6 +563,12 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                         <Calendar className="header-icon" size={20} />
                         <h2>Planning complet des rendez-vous</h2>
                       </div>
+                      <button 
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setActiveTab('calendar')}
+                      >
+                        Voir tout (Calendrier)
+                      </button>
                     </div>
 
                     <div className="table-responsive">
@@ -547,11 +606,11 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                                 <td>
                                   <span
                                     className={`status-tag ${
-                                      appt.statut === 'Terminé'
+                                      appt.statut === 'TERMINE'
                                         ? 'success'
-                                        : appt.statut === 'Présent'
+                                        : appt.statut === 'PRESENT' || appt.statut === 'EN_CONSULT'
                                         ? 'info'
-                                        : appt.statut === 'Annulé'
+                                        : appt.statut === 'ANNULE'
                                         ? 'danger'
                                         : 'warning'
                                     }`}
@@ -560,7 +619,7 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                                   </span>
                                 </td>
                                 <td className="text-right actions-column">
-                                  {appt.statut !== 'Annulé' && appt.statut !== 'Terminé' && (
+                                  {appt.statut !== 'ANNULE' && appt.statut !== 'TERMINE' && (
                                     <>
                                       <button
                                         className="btn btn-secondary btn-sm mr-5"
@@ -587,6 +646,100 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                 </div>
               )}
 
+              {/* TAB 3: CALENDAR */}
+              {activeTab === 'calendar' && (
+                <div className="tab-pane animate-fade-in">
+                  <div className="finance-summary-grid">
+                    <div className="glass-panel stats-card">
+                      <div className="stats-icon-box invoiced">
+                        <Calendar size={20} />
+                      </div>
+                      <div className="stats-data">
+                        <span className="stats-title">RDV ce mois-ci</span>
+                        <span className="stats-value">{calendarData.stats.month_count}</span>
+                      </div>
+                    </div>
+                    <div className="glass-panel stats-card">
+                      <div className="stats-icon-box collected">
+                        <Clock size={20} />
+                      </div>
+                      <div className="stats-data">
+                        <span className="stats-title">RDV aujourd'hui</span>
+                        <span className="stats-value">{calendarData.stats.today_count}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="calendar-full-view mt-20" style={{ height: '700px' }}>
+                    <div className="calendar-header-toolbar">
+                      <h2 className="calendar-current-month">
+                        {currentDate.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}
+                      </h2>
+                      <div className="calendar-nav-controls">
+                        <button className="calendar-today-btn" onClick={() => setCurrentDate(new Date())}>Aujourd'hui</button>
+                        <button className="calendar-nav-btn" onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1))}>
+                          &lt;
+                        </button>
+                        <button className="calendar-nav-btn" onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1))}>
+                          &gt;
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="calendar-grid-wrapper">
+                      <div className="calendar-days-header">
+                        {['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'].map(d => (
+                          <div key={d} className="calendar-day-name">{d}</div>
+                        ))}
+                      </div>
+                      
+                      <div className="calendar-month-grid">
+                        {/* Empty cells before month start */}
+                        {Array.from({ length: new Date(currentDate.getFullYear(), currentDate.getMonth(), 1).getDay() }).map((_, i) => (
+                          <div key={`empty-${i}`} className="calendar-cell other-month"></div>
+                        ))}
+
+                        {/* Month days */}
+                        {Array.from({ length: new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate() }).map((_, i) => {
+                          const day = i + 1;
+                          const dateStr = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                          const dayRdvs = calendarData.appointments.filter(a => a.date_rdv === dateStr);
+                          const isToday = dateStr === new Date().toISOString().split('T')[0];
+                          
+                          return (
+                            <div 
+                              key={day} 
+                              className={`calendar-cell ${isToday ? 'is-today' : ''}`}
+                              onClick={() => setSelectedDayRdv({ date: dateStr, appointments: dayRdvs })}
+                            >
+                              <div className="calendar-date-header">
+                                <span className="calendar-date-number">{day}</span>
+                              </div>
+                              <div className="calendar-events-container">
+                                {dayRdvs.slice(0, 4).map(rdv => (
+                                  <div key={rdv.id} className={`calendar-event-block event-status-${rdv.statut.toLowerCase()}`}>
+                                    <span className="calendar-event-time">{rdv.heure_rdv.substring(0, 5)}</span>
+                                    <span className="calendar-event-title">{rdv.patient?.nom} {rdv.patient?.prenom}</span>
+                                  </div>
+                                ))}
+                                {dayRdvs.length > 4 && (
+                                  <div className="calendar-more-events">+{dayRdvs.length - 4} autres</div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                        
+                        {/* Empty cells after month end */}
+                        {Array.from({ length: 42 - (new Date(currentDate.getFullYear(), currentDate.getMonth(), 1).getDay() + new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate()) }).map((_, i) => (
+                          <div key={`empty-end-${i}`} className="calendar-cell other-month"></div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* TAB 2: FINANCIAL STATS & GRAPH */}
               {activeTab === 'finance' && (
                 <div className="tab-pane animate-fade-in">
@@ -606,7 +759,7 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                         <Check size={20} />
                       </div>
                       <div className="stats-data">
-                        <span className="stats-title">Revenu du Mois ({todayStr.substring(5, 7)})</span>
+                        <span className="stats-title">Revenu d'Aujourd'hui</span>
                         <span className="stats-value">{monthlyRevenue.toLocaleString()} DA</span>
                       </div>
                     </div>
@@ -621,6 +774,46 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                       </div>
                     </div>
                   </div>
+
+                  {/* A PAYER SECTION */}
+                  {financeData.a_payer.length > 0 && (
+                    <div className="glass-panel content-card mt-20" style={{ border: '1px solid #e74c3c' }}>
+                      <div className="card-header">
+                        <h2 style={{ color: '#e74c3c' }}>En Attente de Paiement</h2>
+                      </div>
+                      <div className="table-responsive">
+                        <table className="ledger-table">
+                          <thead>
+                            <tr>
+                              <th>Patient</th>
+                              <th>Motif</th>
+                              <th>Prix</th>
+                              <th>Date & Heure</th>
+                              <th>Action</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {financeData.a_payer.map(pay => (
+                              <tr key={pay.id}>
+                                <td><strong>{pay.patient}</strong></td>
+                                <td>{pay.motif}</td>
+                                <td><strong style={{ color: '#e74c3c' }}>{pay.prix} DA</strong></td>
+                                <td>{pay.date}</td>
+                                <td>
+                                  <button 
+                                    className="btn btn-sm btn-primary"
+                                    onClick={() => handlePayAppointment(pay.id)}
+                                  >
+                                    PAYÉE
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
 
                   <div className="pane-grid-2 mt-20">
                     {/* 1. VISUAL REVENUE GRAPH */}
@@ -776,44 +969,26 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                       <table className="ledger-table">
                         <thead>
                           <tr>
-                            <th>Patient</th>
-                            <th>Montant Total</th>
-                            <th>Reçu (DA)</th>
-                            <th>Reste (DA)</th>
                             <th>Date & Heure</th>
-                            <th>Statut</th>
+                            <th>Patient</th>
+                            <th>Motif</th>
+                            <th>Prix (DA)</th>
                           </tr>
                         </thead>
                         <tbody>
                           {filteredPayments.length === 0 ? (
                             <tr>
-                              <td colSpan={6} className="text-center text-muted py-20">
+                              <td colSpan={4} className="text-center text-muted py-20">
                                 Aucune transaction ne correspond aux critères de recherche.
                               </td>
                             </tr>
                           ) : (
                             filteredPayments.map((pay) => (
                               <tr key={pay.id}>
+                                <td>{pay.date}</td>
                                 <td><strong>{pay.patient}</strong></td>
-                                <td>{pay.total.toLocaleString()} DA</td>
-                                <td className="text-success">{pay.paid.toLocaleString()} DA</td>
-                                <td className={pay.rest > 0 ? 'text-danger' : 'text-muted'}>
-                                  {pay.rest.toLocaleString()} DA
-                                </td>
-                                <td>{pay.date} à {pay.time}</td>
-                                <td>
-                                  <span
-                                    className={`status-tag ${
-                                      pay.status === 'Payé'
-                                        ? 'success'
-                                        : pay.status === 'Partiellement payé'
-                                        ? 'warning'
-                                        : 'danger'
-                                    }`}
-                                  >
-                                    {pay.status}
-                                  </span>
-                                </td>
+                                <td>{pay.motif}</td>
+                                <td className="text-success" style={{ fontWeight: 'bold' }}>{pay.prix} DA</td>
                               </tr>
                             ))
                           )}
@@ -1032,6 +1207,80 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
           </div>
         </div>
       )}
+
+      {/* MODAL: Day Details */}
+      {selectedDayRdv && (
+        <div className="modal-overlay animate-fade-in" style={{
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, 
+          backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1000, 
+          display: 'flex', alignItems: 'center', justifyContent: 'center'
+        }}>
+          <div className="glass-panel" style={{ width: '600px', maxHeight: '80vh', overflowY: 'auto', padding: '30px', position: 'relative' }}>
+            <button 
+              className="btn-icon-only" 
+              style={{ position: 'absolute', top: '20px', right: '20px' }}
+              onClick={() => setSelectedDayRdv(null)}
+            >
+              <X size={20} />
+            </button>
+            <h2 style={{ marginBottom: '20px' }}>Rendez-vous du {selectedDayRdv.date}</h2>
+            
+            <button 
+              className="btn btn-primary btn-sm" 
+              style={{ marginBottom: '20px' }}
+              onClick={() => {
+                setBookForm(prev => ({ ...prev, date_rdv: selectedDayRdv.date }));
+                setShowBookModal(true);
+              }}
+            >
+              <Plus size={16} /> Ajouter un RDV
+            </button>
+
+            {selectedDayRdv.appointments.length === 0 ? (
+              <p className="text-muted">Aucun rendez-vous pour ce jour.</p>
+            ) : (
+              <div className="table-responsive">
+                <table className="ledger-table">
+                  <thead>
+                    <tr>
+                      <th>Patient</th>
+                      <th>Heure</th>
+                      <th>Statut</th>
+                      <th className="text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selectedDayRdv.appointments.map(appt => (
+                      <tr key={appt.id}>
+                        <td>{appt.patient?.nom?.toUpperCase()} {appt.patient?.prenom}</td>
+                        <td>{appt.heure_rdv}</td>
+                        <td>
+                          <span className={`status-tag ${appt.statut === 'TERMINE' ? 'success' : 'info'}`}>
+                            {appt.statut}
+                          </span>
+                        </td>
+                        <td className="text-right actions-column">
+                          {appt.statut !== 'TERMINE' && (
+                            <>
+                              <button className="btn btn-secondary btn-sm mr-5" onClick={() => openReportModal(appt)}>
+                                Reporter
+                              </button>
+                              <button className="btn btn-danger-outline btn-sm" onClick={() => handleCancelRdv(appt.id)}>
+                                Annuler
+                              </button>
+                            </>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }
