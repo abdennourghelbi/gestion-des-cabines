@@ -2,6 +2,7 @@ from django.db import models
 from django.conf import settings
 from appointments.models import Appointment
 
+
 class Depense(models.Model):
     CATEGORIE_CHOICES = [
         ('PROTHESISTE', 'Prothésiste'),
@@ -18,7 +19,7 @@ class Depense(models.Model):
         settings.AUTH_USER_MODEL,
         limit_choices_to={"role": "MEDECIN"},
         on_delete=models.CASCADE,
-        related_name="depenses"
+        related_name="depenses",
     )
 
     class Meta:
@@ -26,6 +27,7 @@ class Depense(models.Model):
 
     def __str__(self):
         return f"{self.titre} - {self.montant} DA"
+
 
 class PaiementTranche(models.Model):
     appointment = models.ForeignKey(Appointment, on_delete=models.CASCADE, related_name='paiement_tranches')

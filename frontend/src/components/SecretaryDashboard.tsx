@@ -741,7 +741,111 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
               )}
 
               {/* TAB 2: FINANCIAL STATS & GRAPH */}
-              {activeTab === 'finance' && (
+              
+{activeTab === 'finance' && (
+  <div className="tab-pane animate-fade-in">
+    {/* Caisse du jour Card */}
+    <div className="finance-summary-grid">
+      <div className="glass-panel stats-card">
+        <div className="stats-icon-box collected">
+          <Check size={20} />
+        </div>
+        <div className="stats-data">
+          <span className="stats-title">Caisse du jour</span>
+          <span className="stats-value">{monthlyRevenue.toLocaleString()} DA</span>
+        </div>
+      </div>
+    </div>
+
+    {/* Transaction Filters */}
+    <div className="pane-grid-2 mt-20">
+      {/* 2. TRANSACTION FILTERS */}
+      <div className="glass-panel content-card">
+        <div className="card-header">
+          <h2>Filtres des transactions</h2>
+        </div>
+        <div className="filters-form">
+          <div className="form-group">
+            <label className="form-label">
+              <Search size={14} /> Rechercher par Patient
+            </label>
+            <input
+              type="text"
+              className="form-input"
+              placeholder="Entrez le nom du patient..."
+              value={finSearchName}
+              onChange={(e) => setFinSearchName(e.target.value)}
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label">
+              <Filter size={14} /> Période Temporelle
+            </label>
+            <div className="time-filter-buttons">
+              <button
+                className={`btn btn-sm ${finTimeFilter === 'all' ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => setFinTimeFilter('all')}
+              >Tout l'historique</button>
+              <button
+                className={`btn btn-sm ${finTimeFilter === 'today' ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => setFinTimeFilter('today')}
+              >Aujourd'hui</button>
+              <button
+                className={`btn btn-sm ${finTimeFilter === 'week' ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => setFinTimeFilter('week')}
+              >Cette semaine</button>
+              <button
+                className={`btn btn-sm ${finTimeFilter === 'month' ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => setFinTimeFilter('month')}
+              >Ce mois</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {/* Transactions History Table */}
+    <div className="glass-panel content-card mt-20">
+      <div className="card-header">
+        <h2>Historique détaillé des transactions</h2>
+        <span className="patient-count-indicator">
+          {filteredPayments.length} transactions trouvées
+        </span>
+      </div>
+      <div className="table-responsive">
+        <table className="ledger-table">
+          <thead>
+            <tr>
+              <th>Date & Heure</th>
+              <th>Patient</th>
+              <th>Motif</th>
+              <th>Prix (DA)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredPayments.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="text-center text-muted py-20">
+                  Aucune transaction ne correspond aux critères de recherche.
+                </td>
+              </tr>
+            ) : (
+              filteredPayments.map((pay) => (
+                <tr key={pay.id}>
+                  <td>{pay.date}</td>
+                  <td><strong>{pay.patient}</strong></td>
+                  <td>{pay.motif}</td>
+                  <td className="text-success" style={{ fontWeight: 'bold' }}>{pay.prix} DA</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+)}
+
                 <div className="tab-pane animate-fade-in">
                   <div className="finance-summary-grid">
                     <div className="glass-panel stats-card">
