@@ -1,19 +1,16 @@
 from rest_framework import serializers
 from .models import Appointment, LiveQueue, Patient, Medicament, Ordonnance, PrescriptionItem
 
-
-# Inline serializer using appointments.Patient (NOT patients.Patient)
-# This avoids cross-app model mismatch that causes 500 errors
+# Minimal Patient Serializer to avoid cross-app model mismatches
 class PatientMinimalSerializer(serializers.ModelSerializer):
     class Meta:
         model = Patient
-        fields = ['nom', 'prenom', 'date_naissance', 'genre', 'telephone']
+        fields = ['id', 'nom', 'prenom', 'date_naissance', 'genre', 'telephone']
         extra_kwargs = {
             'nom': {'validators': []},
             'prenom': {'validators': []},
             'date_naissance': {'validators': []},
         }
-
 
 class AppointmentSerializer(serializers.ModelSerializer):
     medecin = serializers.PrimaryKeyRelatedField(read_only=True)
@@ -95,12 +92,10 @@ class MedicamentSerializer(serializers.ModelSerializer):
         fields = ['id', 'nom', 'forme', 'dosage']
 
     def create(self, validated_data):
-        # Associate medication with the authenticated doctor
         request = self.context.get('request')
         if request and request.user.role == 'MEDECIN':
             validated_data['medecin'] = request.user
         elif request and request.user.role == 'SECRETAIRE':
-            # Secretaires can manage the list on behalf of their employer doctor
             validated_data['medecin'] = request.user.secretaire_profile.medecin_employeur.user
         else:
             raise serializers.ValidationError("Rôle non autorisé pour gérer le catalogue.")
@@ -125,7 +120,6 @@ class OrdonnanceSerializer(serializers.ModelSerializer):
         items_data = validated_data.pop('items')
         request = self.context.get('request')
         
-        # Get doctor user
         if request and request.user.role == 'MEDECIN':
             doctor_user = request.user
         elif request and request.user.role == 'SECRETAIRE':
@@ -138,4 +132,4 @@ class OrdonnanceSerializer(serializers.ModelSerializer):
         for item_data in items_data:
             PrescriptionItem.objects.create(ordonnance=ordonnance, **item_data)
             
-        return ordonnance
+        return ordonnance
