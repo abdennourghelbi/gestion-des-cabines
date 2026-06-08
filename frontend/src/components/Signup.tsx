@@ -24,7 +24,7 @@ interface SignupProps {
   onNavigateToLogin: () => void;
 }
 
-export default function Signup({ onSuccess, onNavigateToLogin }: SignupProps) {
+export default function Signup({ onNavigateToLogin }: SignupProps) {
   const [step, setStep] = useState(1);
   const [showPassword, setShowPassword] = useState(false);
   const [formData, setFormData] = useState({

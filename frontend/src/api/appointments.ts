@@ -81,7 +81,7 @@ export const reportRendezVous = async (rdvId: number, rdvData: any, token: strin
 
 export const updateQueueStatus = async (queueId: number, status: string, token: string) => {
   const response = await fetch(`${API_BASE_URL}/appointments/update-status/${queueId}/`, {
-    method: 'POST',
+    method: 'PATCH',
     headers: getHeaders(token),
     body: JSON.stringify({ etat_actuel: status }),
   });
@@ -112,10 +112,12 @@ export const terminateAppointment = async (rdvId: number, prix: number, token: s
   return response.json();
 };
 
-export const payAppointment = async (rdvId: number, token: string) => {
+export const payAppointment = async (rdvId: number, token: string, montant_verse?: number) => {
+  const bodyData = montant_verse !== undefined ? { montant_verse } : {};
   const response = await fetch(`${API_BASE_URL}/appointments/pay/${rdvId}/`, {
     method: 'POST',
     headers: getHeaders(token),
+    body: JSON.stringify(bodyData),
   });
   if (!response.ok) {
     const err = await response.json().catch(() => null);
@@ -124,12 +126,35 @@ export const payAppointment = async (rdvId: number, token: string) => {
   return response.json();
 };
 
-export const getFinanceStats = async (token: string) => {
-  const response = await fetch(`${API_BASE_URL}/appointments/finance/`, {
+export const getFinanceStats = async (token: string, month?: number, year?: number) => {
+  let url = `${API_BASE_URL}/finance/stats/`;
+  if (month && year) {
+    url += `?month=${month}&year=${year}`;
+  }
+  const response = await fetch(url, {
     method: 'GET',
     headers: getHeaders(token),
   });
-  if (!response.ok) throw new Error("Erreur lors de la récupération des données financières");
+  if (!response.ok) throw new Error("Erreur lors de la récupération des statistiques financières");
+  return response.json();
+};
+
+export const getDepenses = async (token: string) => {
+  const response = await fetch(`${API_BASE_URL}/finance/depenses/`, {
+    method: 'GET',
+    headers: getHeaders(token),
+  });
+  if (!response.ok) throw new Error("Erreur lors de la récupération des dépenses");
+  return response.json();
+};
+
+export const createDepense = async (depenseData: any, token: string) => {
+  const response = await fetch(`${API_BASE_URL}/finance/depenses/`, {
+    method: 'POST',
+    headers: getHeaders(token),
+    body: JSON.stringify(depenseData),
+  });
+  if (!response.ok) throw new Error("Erreur lors de la création de la dépense");
   return response.json();
 };
 

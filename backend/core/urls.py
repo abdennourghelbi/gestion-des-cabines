@@ -21,4 +21,5 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/users/', include('users.urls')), # هكذا الرابط يولي: /api/users/register/
      path('api/appointments/', include('appointments.urls')),
+     path('api/finance/', include('finance.urls')),
 ]

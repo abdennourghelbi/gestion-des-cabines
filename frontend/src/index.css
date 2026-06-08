@@ -215,3 +215,124 @@ h1, h2, h3, h4, h5, h6 {
 .animate-fade-in {
   animation: fadeIn var(--transition-normal) forwards;
 }
+
+/* Print Media Layout for Ordonnances */
+.printable-pad {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 20mm;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  #printable-prescription-pad, #printable-prescription-pad * {
+    visibility: visible;
+  }
+
+  #printable-prescription-pad {
+    display: block !important;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    color: #000;
+    font-family: 'Times New Roman', serif;
+    line-height: 1.5;
+  }
+
+  .pad-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 20px;
+  }
+
+  .doc-meta h3 {
+    margin: 0 0 5px 0;
+    font-size: 20px;
+    font-weight: bold;
+    text-transform: uppercase;
+  }
+
+  .doc-meta p {
+    margin: 2px 0;
+    font-size: 14px;
+    color: #333;
+  }
+
+  .prescription-date {
+    font-size: 14px;
+    font-style: italic;
+  }
+
+  .pad-divider {
+    border-bottom: 2px solid #000;
+    margin-bottom: 20px;
+  }
+
+  .patient-demographics {
+    text-align: center;
+    margin-bottom: 30px;
+    font-size: 16px;
+  }
+
+  .patient-demographics p {
+    margin: 5px 0;
+  }
+
+  .rx-symbol {
+    font-size: 24px;
+    font-weight: bold;
+    margin-bottom: 20px;
+    font-style: italic;
+  }
+
+  .prescribed-medications-list {
+    list-style-type: decimal;
+    padding-left: 40px;
+    margin-bottom: 50px;
+  }
+
+  .prescribed-medications-list li {
+    margin-bottom: 15px;
+    font-size: 16px;
+  }
+
+  .med-line-desc strong {
+    font-size: 18px;
+    display: block;
+  }
+
+  .posology-dosage {
+    display: block;
+    margin-top: 5px;
+    padding-left: 10px;
+  }
+
+  .pad-footer {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 50px;
+  }
+
+  .signature-area {
+    text-align: center;
+    width: 200px;
+  }
+
+  .signature-area p {
+    font-weight: bold;
+    margin-bottom: 50px;
+  }
+
+  .signature-box {
+    border-bottom: 1px dotted #000;
+    height: 40px;
+  }
+}

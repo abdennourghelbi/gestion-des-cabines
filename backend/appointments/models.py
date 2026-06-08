@@ -49,13 +49,24 @@ class Appointment(models.Model):
     statut = models.CharField(max_length=20, choices=Status.choices, default=Status.EN_ATTENTE)
     
     # الخانة لي يعمرها الطبيب كي يكمل الفحص
-    prix = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
-    est_paye = models.BooleanField(default=False)
+    montant_total = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["date_rdv", "heure_rdv"]
         unique_together = ("medecin", "date_rdv", "heure_rdv")
+
+    @property
+    def montant_paye(self):
+        from django.db.models import Sum
+        # This will be used mostly via annotation in querysets for performance, 
+        # but the property is useful for single object access.
+        total = self.paiement_tranches.aggregate(total=Sum('montant_verse'))['total']
+        return total if total else 0.00
+
+    @property
+    def reste_a_payer(self):
+        return float(self.montant_total) - float(self.montant_paye)
 
     def __str__(self):
         return f"{self.patient} – {self.medecin} – {self.date_rdv} {self.heure_rdv}"
@@ -76,3 +87,58 @@ class LiveQueue(models.Model):
 
     def __str__(self):
         return f"{self.medecin} – {self.jour} – N°{self.numero_passage}"
+
+
+class Medicament(models.Model):
+    """Doctor's personal catalog of standard medications."""
+    medecin = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        limit_choices_to={"role": "MEDECIN"},
+        on_delete=models.CASCADE,
+        related_name="catalog_medications"
+    )
+    nom = models.CharField(max_length=200)
+    forme = models.CharField(max_length=100, blank=True)  # E.g., Tablet, Syrup, Capsule
+    dosage = models.CharField(max_length=100, blank=True)  # E.g., 500mg, 1g, 5ml
+
+    class Meta:
+        ordering = ["nom"]
+        unique_together = ("medecin", "nom", "forme", "dosage")
+
+    def __str__(self):
+        return f"{self.nom} {self.forme} {self.dosage}".strip()
+
+
+class Ordonnance(models.Model):
+    """Prescription linked to a patient, a doctor, and optionally an appointment."""
+    patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name="ordonnances")
+    medecin = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        limit_choices_to={"role": "MEDECIN"},
+        on_delete=models.CASCADE,
+        related_name="prescribed_ordonnances"
+    )
+    appointment = models.ForeignKey(
+        Appointment,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="ordonnances"
+    )
+    date_prescription = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-date_prescription"]
+
+    def __str__(self):
+        return f"Ordonnance de {self.patient} le {self.date_prescription.strftime('%d/%m/%Y')}"
+
+
+class PrescriptionItem(models.Model):
+    """Specific line item within a prescription."""
+    ordonnance = models.ForeignKey(Ordonnance, on_delete=models.CASCADE, related_name="items")
+    medicament_nom = models.CharField(max_length=255)  # Stored as text to allow manually typed freestyle entries
+    posologie = models.CharField(max_length=255)  # E.g., "1 comp 3 fois par jour pendant 5 jours"
+
+    def __str__(self):
+        return f"{self.medicament_nom} - {self.posologie}"

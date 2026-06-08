@@ -9,15 +9,18 @@ import {
   Clock, 
   FileText, 
   TrendingUp, 
-  Sliders,
-  ChevronRight,
   Stethoscope,
   X,
   Calendar,
-  User
+  User,
+  Filter
 } from 'lucide-react';
 import { addSecretaire } from '../api/auth';
-import { getLiveQueue, updateQueueStatus, terminateAppointment, getCalendarData, getPatientsList, getPatientDetail, getFinanceStats } from '../api/appointments';
+import { getLiveQueue, updateQueueStatus, terminateAppointment, getCalendarData, getPatientsList, getPatientDetail } from '../api/appointments';
+import type { UserProfile, LiveQueueItem, Appointment, Medicament } from '../types';
+import MedicamentCatalog from './MedicamentCatalog';
+import PrescriptionTab from './PrescriptionTab';
+import FinanceView from './FinanceView';
 import './Dashboard.css';
 import './CalendarView.css';
 
@@ -36,7 +39,7 @@ interface DashboardProps {
 }
 
 export default function Dashboard({ user, onLogout }: DashboardProps) {
-  const [activeTab, setActiveTab] = useState<'queue' | 'patients' | 'finance' | 'calendar'>('queue');
+  const [activeTab, setActiveTab] = useState<'queue' | 'patients' | 'finance' | 'calendar' | 'medicaments'>('queue');
 
   
   // LIVE QUEUE STATE
@@ -67,9 +70,6 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
       
       const calData = await getCalendarData(token, currentDate.getMonth() + 1, currentDate.getFullYear());
       setCalendarData(calData);
-
-      const finData = await getFinanceStats(token);
-      setFinanceData(finData);
     } catch (error) {
       console.error("Error fetching doctor queue:", error);
     }
@@ -123,49 +123,7 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
     }
   }, [selectedPatientId]);
 
-  // FINANCIAL LEDGER STATE
-  const [financeData, setFinanceData] = useState<{
-    recette_aujourdhui: number;
-    recette_totale: number;
-    transactions: any[];
-    a_payer: any[];
-  }>({
-    recette_aujourdhui: 0,
-    recette_totale: 0,
-    transactions: [],
-    a_payer: []
-  });
-
-  const [finSearchName, setFinSearchName] = useState('');
-  const [finTimeFilter, setFinTimeFilter] = useState<'all' | 'today' | 'week' | 'month'>('all');
-
-  const todayStr = new Date().toISOString().split('T')[0];
-  const filteredPayments = financeData.transactions.filter(pay => {
-    const matchesName = pay.patient.toLowerCase().includes(finSearchName.toLowerCase());
-    if (!matchesName) return false;
-
-    // Date format is "YYYY-MM-DD HH:MM"
-    const payDate = pay.date.substring(0, 10);
-
-    if (finTimeFilter === 'today') {
-      return payDate === todayStr;
-    } else if (finTimeFilter === 'week') {
-      const limitDate = new Date();
-      limitDate.setDate(limitDate.getDate() - 7);
-      const limitStr = limitDate.toISOString().split('T')[0];
-      return payDate >= limitStr;
-    } else if (finTimeFilter === 'month') {
-      const limitDate = new Date();
-      limitDate.setDate(limitDate.getDate() - 30);
-      const limitStr = limitDate.toISOString().split('T')[0];
-      return payDate >= limitStr;
-    }
-    return true;
-  });
-
-  const totalRevenue = financeData.recette_totale;
-  const monthlyRevenue = financeData.recette_aujourdhui;
-  const totalDues = financeData.a_payer.reduce((sum, p) => sum + parseFloat(p.prix), 0);
+  // Financial data is now managed by the dedicated <FinanceDashboard /> component
 
   // Form states for new payment recording (Removed since Secretary handles payments)
 
@@ -211,43 +169,28 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
       const token = localStorage.getItem('clinix_access_token');
       if (!token) return;
       await updateQueueStatus(queueId, nextStatus, token);
-      fetchData();
+      fetchDoctorQueue();
     } catch (error) {
       alert("Erreur de mise à jour");
     }
   };
 
-  // Record payment
-  const handleAddPayment = (e: React.FormEvent) => {
+  const handleTerminateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const tot = Number(payTotal);
-    const pd = Number(payPaid);
-    const rst = tot - pd;
-    
-    let stat = 'Partiellement payé';
-    if (pd === 0) stat = 'Impayé';
-    if (pd >= tot) stat = 'Payé';
-
-    setPayments(prev => [
-      {
-        id: Date.now(),
-        patient: payPatient,
-        total: tot,
-        paid: pd,
-        rest: rst,
-        status: stat,
-        date: 'Aujourd\'hui'
-      },
-      ...prev
-    ]);
+    if (!terminatingQueueId) return;
+    try {
+      const token = localStorage.getItem('clinix_access_token');
+      if (!token) return;
+      await terminateAppointment(terminatingQueueId, Number(consultationPrice), token);
+      setTerminatingQueueId(null);
+      fetchDoctorQueue();
+    } catch (error) {
+      alert("Erreur lors de la terminaison");
+    }
   };
 
-
-
-  // Financial summary aggregations
-  const totalInvoiced = payments.reduce((acc, curr) => acc + curr.total, 0);
-  const totalCollected = payments.reduce((acc, curr) => acc + curr.paid, 0);
-  const totalRemaining = payments.reduce((acc, curr) => acc + curr.rest, 0);
+  // Financial summary aggregations (computed from backend financeData)
+  // Payments are handled by the Secretary via the SecretaryDashboard — read-only here
 
   return (
     <div className="dashboard-container">
@@ -298,6 +241,16 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
             <Calendar size={18} />
             <span>Calendrier</span>
           </button>
+
+          {user.role !== 'SECRETAIRE' && (
+            <button 
+              className={`nav-item ${activeTab === 'medicaments' ? 'active' : ''}`}
+              onClick={() => setActiveTab('medicaments')}
+            >
+              <FileText size={18} />
+              <span>Gestion des Médicaments</span>
+            </button>
+          )}
         </nav>
 
         <div className="sidebar-footer">
@@ -377,7 +330,7 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
                           {item.etat_actuel === 'EN_CONSULT' && (
                             <button 
                               className="btn btn-success btn-sm"
-                              onClick={() => setTerminatingQueueId(item.id)}
+                              onClick={() => setTerminatingQueueId(item.rdv.id)}
                             >
                               Terminer
                             </button>
@@ -570,11 +523,15 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
                         )}
 
                         {patientActiveTab === 'documents' && (
-                          <div className="empty-state">
-                            <FileText size={40} className="text-muted" style={{ opacity: 0.5 }} />
-                            <h3>Aucun document médical</h3>
-                            <p>Les fonctionnalités de gestion de documents (Ordonnances, Analyses, Radios) seront ajoutées prochainement.</p>
-                          </div>
+                          <PrescriptionTab
+                            patientId={patientDetail.info.id || selectedPatientId!}
+                            patientName={`${patientDetail.info.nom} ${patientDetail.info.prenom}`}
+                            patientAge={patientDetail.info.date_naissance ? (new Date().getFullYear() - new Date(patientDetail.info.date_naissance).getFullYear()).toString() + ' ans' : 'N/A'}
+                            doctorName={`${user.first_name} ${user.last_name}`}
+                            doctorCabinet={user.nom_cabinet}
+                            doctorSpecialty={user.specialite === 'DENTISTE' ? 'Chirurgien Dentiste' : user.specialite}
+                            doctorAddress={user.adresse_cabinet}
+                          />
                         )}
                       </div>
                     </>
@@ -682,182 +639,14 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
 
           {/* TAB 4: FINANCE & SPLIT-PAYMENTS */}
           {activeTab === 'finance' && (
-            <div className="tab-pane animate-fade-in">
-              {/* Top stats panels */}
-              {/* Top stats panels */}
-              <div className="finance-summary-grid">
-                <div className="glass-panel stats-card">
-                  <div className="stats-icon-box invoiced">
-                    <TrendingUp size={20} />
-                  </div>
-                  <div className="stats-data">
-                    <span className="stats-title">Revenu Global Encaissé</span>
-                    <span className="stats-value">{totalRevenue.toLocaleString()} DA</span>
-                  </div>
-                </div>
-
-                <div className="glass-panel stats-card">
-                  <div className="stats-icon-box collected">
-                    <Check size={20} />
-                  </div>
-                  <div className="stats-data">
-                    <span className="stats-title">Revenu d'Aujourd'hui</span>
-                    <span className="stats-value">{monthlyRevenue.toLocaleString()} DA</span>
-                  </div>
-                </div>
-
-                <div className="glass-panel stats-card">
-                  <div className="stats-icon-box remaining">
-                    <Clock size={20} />
-                  </div>
-                  <div className="stats-data">
-                    <span className="stats-title">Total Restant à Percevoir</span>
-                    <span className="stats-value">{totalDues.toLocaleString()} DA</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* A PAYER SECTION */}
-              {financeData.a_payer.length > 0 && (
-                <div className="glass-panel content-card mt-20" style={{ border: '1px solid #e74c3c' }}>
-                  <div className="card-header">
-                    <h2 style={{ color: '#e74c3c' }}>En Attente de Paiement</h2>
-                  </div>
-                  <div className="table-responsive">
-                    <table className="ledger-table">
-                      <thead>
-                        <tr>
-                          <th>Patient</th>
-                          <th>Motif</th>
-                          <th>Prix</th>
-                          <th>Date & Heure</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {financeData.a_payer.map(pay => (
-                          <tr key={pay.id}>
-                            <td><strong>{pay.patient}</strong></td>
-                            <td>{pay.motif}</td>
-                            <td><strong style={{ color: '#e74c3c' }}>{pay.prix} DA</strong></td>
-                            <td>{pay.date}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-
-              <div className="pane-grid-2 mt-20">
-                {/* 1. VISUAL REVENUE GRAPH */}
-                <div className="glass-panel content-card">
-                  <div className="card-header">
-                    <h2>Graphique des revenus par temps</h2>
-                  </div>
-                  <div className="chart-container">
-                    <div style={{ height: '160px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
-                      Données insuffisantes pour le graphique
-                    </div>
-                  </div>
-                </div>
-
-                {/* 2. TRANSACTION FILTERS */}
-                <div className="glass-panel content-card">
-                  <div className="card-header">
-                    <h2>Filtres des transactions</h2>
-                  </div>
-                  <div className="filters-form">
-                    <div className="form-group">
-                      <label className="form-label">
-                        <Search size={14} /> Rechercher par Patient
-                      </label>
-                      <input
-                        type="text"
-                        className="form-input"
-                        placeholder="Entrez le nom du patient..."
-                        value={finSearchName}
-                        onChange={(e) => setFinSearchName(e.target.value)}
-                      />
-                    </div>
-
-                    <div className="form-group">
-                      <label className="form-label">
-                        <Filter size={14} /> Période Temporelle
-                      </label>
-                      <div className="time-filter-buttons">
-                        <button
-                          className={`btn btn-sm ${finTimeFilter === 'all' ? 'btn-primary' : 'btn-secondary'}`}
-                          onClick={() => setFinTimeFilter('all')}
-                        >
-                          Tout l'historique
-                        </button>
-                        <button
-                          className={`btn btn-sm ${finTimeFilter === 'today' ? 'btn-primary' : 'btn-secondary'}`}
-                          onClick={() => setFinTimeFilter('today')}
-                        >
-                          Aujourd'hui
-                        </button>
-                        <button
-                          className={`btn btn-sm ${finTimeFilter === 'week' ? 'btn-primary' : 'btn-secondary'}`}
-                          onClick={() => setFinTimeFilter('week')}
-                        >
-                          Cette semaine
-                        </button>
-                        <button
-                          className={`btn btn-sm ${finTimeFilter === 'month' ? 'btn-primary' : 'btn-secondary'}`}
-                          onClick={() => setFinTimeFilter('month')}
-                        >
-                          Ce mois
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* TRANSACTIONS HISTORY TABLE */}
-              <div className="glass-panel content-card mt-20">
-                <div className="card-header">
-                  <h2>Historique détaillé des transactions</h2>
-                  <span className="patient-count-indicator">
-                    {filteredPayments.length} transactions trouvées
-                  </span>
-                </div>
-
-                <div className="table-responsive">
-                  <table className="ledger-table">
-                    <thead>
-                      <tr>
-                        <th>Date & Heure</th>
-                        <th>Patient</th>
-                        <th>Motif</th>
-                        <th>Prix (DA)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredPayments.length === 0 ? (
-                        <tr>
-                          <td colSpan={4} className="text-center text-muted py-20">
-                            Aucune transaction ne correspond aux critères de recherche.
-                          </td>
-                        </tr>
-                      ) : (
-                        filteredPayments.map((pay) => (
-                          <tr key={pay.id}>
-                            <td>{pay.date}</td>
-                            <td><strong>{pay.patient}</strong></td>
-                            <td>{pay.motif}</td>
-                            <td className="text-success" style={{ fontWeight: 'bold' }}>{pay.prix} DA</td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-            </div>
+            <FinanceView userRole={user.role || ''} />
           )}
+
+          {/* TAB 5: MEDICAMENT CATALOG */}
+          {activeTab === 'medicaments' && (
+            <MedicamentCatalog />
+          )}
+
         </div>
       </main>
 

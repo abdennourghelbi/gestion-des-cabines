@@ -9,10 +9,12 @@ from .views import (
     ReorderQueueView,
     TerminateAppointmentView,
     PayAppointmentView,
-    FinanceStatsView,      # الرابط الجديد للمالية
     PatientListView,       # الرابط الجديد لقائمة المرضى
     PatientDetailView,
-    CalendarDataView       # الرابط الجديد للتقويم
+    CalendarDataView,       # الرابط الجديد للتقويم
+    MedicamentListCreateView,
+    MedicamentDeleteView,
+    OrdonnanceCreateListView
 )
 
 urlpatterns = [
@@ -21,16 +23,20 @@ urlpatterns = [
     path('report/<int:rdv_id>/', ReportRendezVousView.as_view(), name='report-rdv'),
     path('live-queue/', LiveQueueTodayView.as_view(), name='live-queue-today'),
     path('planning/', PlanningRendezVousView.as_view(), name='planning-rdv'),
-    path('update-status/<int:queue_id>/', UpdateQueueStatusView.as_view(), name='update-queue-status'),
+    path('update-status/<int:rdv_id>/', UpdateQueueStatusView.as_view(), name='update-queue-status'),
     path('reorder-queue/', ReorderQueueView.as_view(), name='reorder-queue'),
     path('terminate/<int:rdv_id>/', TerminateAppointmentView.as_view(), name='terminate-rdv'),
     path('pay/<int:rdv_id>/', PayAppointmentView.as_view(), name='pay-rdv'),
     
     # روابط الدياغرام الجديدة:
-    path('finance/', FinanceStatsView.as_view(), name='finance-stats'),
     path('patients-list/', PatientListView.as_view(), name='patients-list'),
     path('patients/<int:pk>/', PatientDetailView.as_view(), name='patient-detail'),
     
     # رابط التقويم:
     path('calendar-data/', CalendarDataView.as_view(), name='calendar-data'),
+
+    # دليل الأدوية والوصفات الطبية:
+    path('medicaments/', MedicamentListCreateView.as_view(), name='medicament-list-create'),
+    path('medicaments/<int:pk>/', MedicamentDeleteView.as_view(), name='medicament-delete'),
+    path('patients/<int:patient_id>/ordonnances/', OrdonnanceCreateListView.as_view(), name='ordonnance-list-create'),
 ]
