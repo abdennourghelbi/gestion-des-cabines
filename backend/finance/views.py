@@ -2,7 +2,7 @@ from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
-from django.db.models import Sum, F
+from django.db.models import Sum, F, Q
 from django.utils import timezone
 from .models import Depense, PaiementTranche
 from appointments.models import Appointment
@@ -17,7 +17,6 @@ class DepenseListCreateView(generics.ListCreateAPIView):
         if user.role == 'MEDECIN':
             return Depense.objects.filter(medecin=user)
         elif user.role == 'SECRETAIRE':
-            # الأمان والـ Optimization: التأكد من الوصول للمستخدم (User) تاع الطبيب مباشرة
             if hasattr(user, 'secretaire_profile') and user.secretaire_profile.medecin_employeur:
                 return Depense.objects.filter(medecin=user.secretaire_profile.medecin_employeur.user)
         return Depense.objects.none()
@@ -27,7 +26,6 @@ class DepenseListCreateView(generics.ListCreateAPIView):
         if user.role == 'MEDECIN':
             serializer.save(medecin=user)
         elif user.role == 'SECRETAIRE':
-            # الأمان: ربط المصاريف بحساب الطبيب الحقيقي المستخدِم للسيكريتيرة
             if hasattr(user, 'secretaire_profile') and user.secretaire_profile.medecin_employeur:
                 serializer.save(medecin=user.secretaire_profile.medecin_employeur.user)
             else:
@@ -39,7 +37,6 @@ class FinanceStatsView(APIView):
     GET /api/finance/stats/
     * DOCTORS      → Full financial dashboard overview
     * SECRETARIES  → Safe mini-payload (Today's Caisse total & Today's transactions history)
-    Always returns HTTP 200 OK.
     """
     permission_classes = [IsAuthenticated]
 
@@ -50,7 +47,7 @@ class FinanceStatsView(APIView):
         today_end = today_start + timezone.timedelta(days=1)
 
         # -------------------------------------------------------------
-        # 1️⃣  SECRETAIRE – Safe Minimal Payload & Highly Optimized
+        # 1️⃣ SECRETAIRE – لوحة التحكم المالية الخاصة بالسيكريتيرة (محدثة)
         # -------------------------------------------------------------
         if user.role != 'MEDECIN':
             doctor_profile = getattr(user, 'secretaire_profile', None)
@@ -62,7 +59,7 @@ class FinanceStatsView(APIView):
             
             doctor = doctor_profile.medecin_employeur.user
 
-            # Optimization: استخدام select_related باش نجيبو بيانات المريض ضربة وحدة بلا ما نثقلو السيستم
+            # أ) حساب مداخيل الصندوق الحقيقية لليوم (الدراهم لي قبضتهم السيكريتيرة اليوم فعلياً)
             tranches_today = PaiementTranche.objects.filter(
                 appointment__medecin=doctor,
                 date_versement__gte=today_start,
@@ -70,34 +67,48 @@ class FinanceStatsView(APIView):
             ).select_related('appointment__patient')
 
             recette_aujourdhui = tranches_today.aggregate(total=Sum('montant_verse'))['total'] or 0.00
+
+            # ب) جلب المواعيد التي أنشئت أو تم إنهاؤها اليوم وتحتاج لمتابعة الدفع
+            # نأخذ أي موعد حالته TERMINE وجرى اليوم، أو أي موعد تم دفع شريحة منه اليوم
+            appointments_today = Appointment.objects.filter(
+                medecin=doctor,
+                date_rdv=today_start.date(),
+                statut='TERMINE'
+            ).select_related('patient').distinct()
+
+            # جـ) بناء السجل (Transactions) يدمج الحالتين:
+            # يظهر للسيكريتيرة إجمالي ما طلبه الطبيب، كم دُفع، وكم متبقي في ذمة المريض حالياً
+            transactions = []
             
-            transactions = [
-                {
-                    "id": t.id,
-                    "date": t.date_versement.strftime('%Y-%m-%d %H:%M'),
-                    "patient": f"{t.appointment.patient.nom} {t.appointment.patient.prenom}",
-                    "motif": t.appointment.motif,
-                    "montant": float(t.montant_verse),
-                }
-                for t in tranches_today.order_by('-date_versement')
-            ]
-            
+            # نمر على مواعيد اليوم المنتهية أولاً لتظهر مباشرة في اللوحة
+            for appt in appointments_today:
+                transactions.append({
+                    "id_rdv": appt.id, # نرسل معرف الموعد ليسهل عليها الضغط على زر "دفع"
+                    "date": appt.heure_rdv.strftime('%H:%M') if hasattr(appt.heure_rdv, 'strftime') else str(appt.heure_rdv),
+                    "patient": f"{appt.patient.nom.upper()} {appt.patient.prenom}",
+                    "motif": appt.motif or "Consultation",
+                    "montant_total": float(appt.montant_total),
+                    "montant_paye": float(appt.montant_paye),   # الخانة المحسوبة في الـ Property
+                    "reste_a_payer": float(appt.reste_a_payer), # كم مازال يسالو (لو 0 تعني خلاص)
+                    "statut_paiement": "PAYE" if appt.reste_a_payer <= 0 else "EN_ATTENTE"
+                })
+
             return Response(
                 {
                     "recette_aujourdhui": float(recette_aujourdhui),
-                    "transactions": transactions,
+                    "transactions": transactions, # مصفوفة المعاملات الجاهزة للفرونت إند
                 },
                 status=status.HTTP_200_OK,
             )
 
         # -------------------------------------------------------------
-        # 2️⃣  MEDECIN – Full Financial Overview & Highly Optimized
+        # 2️⃣ MEDECIN – لوحة التحكم الكاملة للطبيب
         # -------------------------------------------------------------
         target_month = request.query_params.get('month', now.month)
         target_year = request.query_params.get('year', now.year)
         medecin = user
 
-        # 1️⃣ Total Expenses (Current Month)
+        # 1️⃣ إجمالي المصاريف للشهر المحدد
         depenses = Depense.objects.filter(
             medecin=medecin,
             date_depense__month=target_month,
@@ -105,8 +116,7 @@ class FinanceStatsView(APIView):
         )
         total_expenses = depenses.aggregate(total=Sum('montant'))['total'] or 0.00
 
-        # 2️⃣ Total Income (Current Month)
-        # Optimization: الكود يربط الـ Tables في قاعدة البيانات قبالة بـ select_related
+        # 2️⃣ إجمالي المداخيل المقبوضة فعلياً للشهر المحدد
         tranches = PaiementTranche.objects.filter(
             appointment__medecin=medecin,
             date_versement__month=target_month,
@@ -115,22 +125,21 @@ class FinanceStatsView(APIView):
         
         total_income = tranches.aggregate(total=Sum('montant_verse'))['total'] or 0.00
 
-        # 3️⃣ Total Outstanding Debts
-        # تم تعديل هذا السطر لتجنب استخدام حقل غير موجود، والاعتماد على الدالة البرمجية الحسابية بأمان وسرعة
+        # 3️⃣ إجمالي الديون المستحقة عند المرضى (كل المواعيد المنتهية المتبقي منها دين)
         all_appointments = Appointment.objects.filter(medecin=medecin, statut='TERMINE').select_related('patient')
         total_outstanding_debts = sum(float(a.reste_a_payer) for a in all_appointments if float(a.reste_a_payer) > 0)
 
-        # 4️⃣ Net Profit
+        # 4️⃣ صافي الأرباح
         net_profit = float(total_income) - float(total_expenses)
 
-        # 5️⃣ Income grouped by treatment (motif)
+        # 5️⃣ توزيع المداخيل حسب نوع الفحص (Motif) لإحصائيات الدائرة البيانية
         motif_income = {}
         for tranche in tranches:
             motif = tranche.appointment.motif or 'Autre'
             motif_income[motif] = motif_income.get(motif, 0.00) + float(tranche.montant_verse)
         pie_chart_data = [{"name": k, "value": v} for k, v in motif_income.items()]
 
-        # 6️⃣ Recent Transactions (Last 10)
+        # 6️⃣ آخر 10 معاملات مالية حقيقية مقبوضة
         recent_transactions = [
             {
                 "id": t.id,
@@ -142,7 +151,7 @@ class FinanceStatsView(APIView):
             for t in tranches.order_by('-date_versement')[:10]
         ]
 
-        # 7️⃣ Debt List (Last 20)
+        # 7️⃣ قائمة الديون (آخر 20 مريض لم يكمل الدفع)
         debts_list = [
             {
                 "id": a.id,
@@ -155,7 +164,7 @@ class FinanceStatsView(APIView):
             for a in all_appointments if float(a.reste_a_payer) > 0
         ][:20]
 
-        # 8️⃣ Expenses list
+        # 8️⃣ قائمة المصاريف للشهر المحدد
         depenses_list = [
             {
                 "id": d.id,

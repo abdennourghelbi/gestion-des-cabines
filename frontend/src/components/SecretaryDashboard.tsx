@@ -107,10 +107,15 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
         getLiveQueue(token),
         getPlanning(token),
         getCalendarData(token, currentDate.getMonth() + 1, currentDate.getFullYear()),
-        getFinanceStats(token)
+        // Graceful fallback for finance stats – returns mock data on error/403
+        getFinanceStats(token).catch(() => ({
+          recette_aujourdhui: 0,
+          recette_totale: 0,
+          transactions: [],
+          a_payer: []
+        }))
       ]);
 
-      // Sort queue items by passage number
       const sortedQueue = [...(queueData || [])].sort((a, b) => a.numero_passage - b.numero_passage);
       setQueueList(sortedQueue);
       setAppointments(planningData || []);
@@ -128,8 +133,6 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
   }, [currentDate]);
 
   // ==================== ACTIONS: RENDEZ-VOUS & QUEUE ====================
-
-  // Book a new appointment via Modal Form
   const handleBookRdv = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!bookForm.nom.trim() || !bookForm.prenom.trim()) return;
@@ -174,7 +177,6 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
     }
   };
 
-  // Change active queue item status
   const handleQueueStatusChange = async (queueId: number, nextStatus: 'EN_ATTENTE' | 'PRESENT' | 'EN_CONSULT' | 'TERMINE') => {
     try {
       const token = localStorage.getItem('clinix_access_token');
@@ -182,7 +184,6 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
 
       await updateQueueStatus(queueId, nextStatus, token);
 
-      // Optimistic update of local state
       setQueueList(prev => prev.map(q => {
         if (q.id === queueId) {
           return { ...q, etat_actuel: nextStatus };
@@ -197,7 +198,6 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
     }
   };
 
-  // Cancel an appointment
   const handleCancelRdv = async (id: number) => {
     if (!window.confirm('Voulez-vous vraiment annuler ce rendez-vous ?')) return;
 
@@ -214,14 +214,12 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
     }
   };
 
-  // Open reschedule (report) modal
   const openReportModal = (appt: any) => {
     setReportingRdv(appt);
     setReportDate(appt.date_rdv);
     setReportTime(appt.heure_rdv);
   };
 
-  // Submit reschedule
   const handleReportRdvSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reportingRdv) return;
@@ -246,15 +244,7 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
     }
   };
 
-  // ==================== DRAG AND DROP HANDLERS ====================
-
-  const handleDragStart = (e: React.DragEvent, index: number) => {
-    setDraggedIdx(index);
-    e.dataTransfer.effectAllowed = 'move';
-  };
-
   // ==================== ACTIONS: FINANCE ====================
-
   const handlePayAppointment = async (rdvId: number) => {
     try {
       const token = localStorage.getItem('clinix_access_token');
@@ -269,6 +259,12 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
     }
   };
 
+  // ==================== DRAG & DROP HANDLERS ====================
+  const handleDragStart = (e: React.DragEvent, index: number) => {
+    setDraggedIdx(index);
+    e.dataTransfer.effectAllowed = 'move';
+  };
+
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
   };
@@ -277,16 +273,13 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
     e.preventDefault();
     if (draggedIdx === null || draggedIdx === targetIndex) return;
 
-    // Reorder queue array locally
     const rearrangedQueue = [...queueList];
     const [draggedItem] = rearrangedQueue.splice(draggedIdx, 1);
     rearrangedQueue.splice(targetIndex, 0, draggedItem);
 
-    // Apply temporary state for instant feedback
     setQueueList(rearrangedQueue.map((item, idx) => ({ ...item, numero_passage: idx + 1 })));
     setDraggedIdx(null);
 
-    // Save rearranged order to backend database
     try {
       const token = localStorage.getItem('clinix_access_token');
       if (!token) return;
@@ -301,15 +294,13 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
     }
   };
 
-  // ==================== CALCULATION & DATA: FINANCES ====================
+  // ==================== CALCULATION & FILTERING ====================
   const todayStr = new Date().toISOString().split('T')[0];
 
-  // Filtered Payments
   const filteredPayments = (financeData?.transactions || []).filter(pay => {
     const matchesName = pay.patient ? pay.patient.toLowerCase().includes(finSearchName.toLowerCase()) : false;
     if (!matchesName) return false;
 
-    // Date format is "YYYY-MM-DD HH:MM"
     const payDate = pay.date ? pay.date.substring(0, 10) : '';
 
     if (finTimeFilter === 'today') {
@@ -328,37 +319,10 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
     return true;
   });
 
-  // Financial Stats Totals
   const totalRevenue = financeData?.recette_totale || 0;
   const monthlyRevenue = financeData?.recette_aujourdhui || 0; // Using this as today revenue conceptually
-  const totalDues = (financeData?.a_payer || []).reduce((sum, p) => sum + parseFloat(p.prix || 0), 0);
 
-  // Graph Data (static placeholder)
-  const graphData = [
-    { label: '30 Mai', value: 12000 },
-    { label: '31 Mai', value: 18000 },
-    { label: '01 Juin', value: 8000 },
-    { label: '02 Juin', value: 25000 },
-    { label: '03 Juin', value: 15000 },
-    { label: '04 Juin', value: 31000 },
-    { label: '05 Juin', value: 39000 },
-  ];
-
-  const maxVal = Math.max(...graphData.map(d => d.value), 40000);
-  const chartWidth = 550;
-  const chartHeight = 160;
-  const paddingX = 40;
-  const paddingY = 20;
-
-  const points = graphData.map((d, index) => {
-    const x = paddingX + (index * (chartWidth - paddingX * 2)) / (graphData.length - 1);
-    const y = chartHeight - paddingY - (d.value / maxVal) * (chartHeight - paddingY * 2);
-    return { x, y, label: d.label, val: d.value };
-  });
-
-  const polylinePoints = points.map(p => `${p.x},${p.y}`).join(' ');
-  const polygonPoints = `${points[0].x},${chartHeight - paddingY} ${polylinePoints} ${points[points.length - 1].x},${chartHeight - paddingY}`;
-
+  // ==================== RENDER ====================
   return (
     <div className="dashboard-container">
       {/* Sidebar Navigation */}
@@ -483,7 +447,7 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                             <AlertCircle size={36} className="text-muted" />
                             <p>Aucun patient dans la file d'attente actuellement.</p>
                             <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                              Cliquez sur "+ Prendre RDV" pour planifier et inscrire un patient.
+                              Cliquez sur "+" Prendre RDV pour planifier et inscrire un patient.
                             </p>
                           </div>
                         ) : (
@@ -578,8 +542,7 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                               <th>Date de visite</th>
                               <th>Heure</th>
                               <th>Motif</th>
-                              <th>Statut</th>
-                              <th className="text-right">Actions</th>
+                              <th className="text-right">Statut</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -599,18 +562,12 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                                   <td>{appt.date_rdv}</td>
                                   <td>{appt.heure_rdv}</td>
                                   <td>{appt.motif}</td>
-                                  <td>
-                                    <span
-                                      className={`status-tag ${
-                                        appt.statut === 'TERMINE'
-                                          ? 'success'
-                                          : appt.statut === 'PRESENT' || appt.statut === 'EN_CONSULT'
-                                          ? 'info'
-                                          : appt.statut === 'ANNULE'
-                                          ? 'danger'
-                                          : 'warning'
-                                      }`}
-                                    >
+                                  <td className="text-right">
+                                    <span className={`status-tag ${
+                                      appt.statut === 'TERMINE' ? 'success' :
+                                        appt.statut === 'PRESENT' || appt.statut === 'EN_CONSULT' ? 'info' :
+                                          appt.statut === 'ANNULE' ? 'danger' : 'warning'
+                                    }`}>
                                       {appt.statut}
                                     </span>
                                   </td>
@@ -620,15 +577,11 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                                         <button
                                           className="btn btn-secondary btn-sm mr-5"
                                           onClick={() => openReportModal(appt)}
-                                        >
-                                          Reporter
-                                        </button>
+                                        >Reporter</button>
                                         <button
                                           className="btn btn-danger-outline btn-sm"
                                           onClick={() => handleCancelRdv(appt.id)}
-                                        >
-                                          Annuler
-                                        </button>
+                                        >Annuler</button>
                                       </>
                                     )}
                                   </td>
@@ -674,12 +627,8 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                       </h2>
                       <div className="calendar-nav-controls">
                         <button className="calendar-today-btn" onClick={() => setCurrentDate(new Date())}>Aujourd'hui</button>
-                        <button className="calendar-nav-btn" onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1))}>
-                          &lt;
-                        </button>
-                        <button className="calendar-nav-btn" onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1))}>
-                          &gt;
-                        </button>
+                        <button className="calendar-nav-btn" onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1))}>&lt;</button>
+                        <button className="calendar-nav-btn" onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1))}>&gt;</button>
                       </div>
                     </div>
 
@@ -846,211 +795,6 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
           )}
         </div>
 
-        {/* 1. BOOKING RDV OVERLAY MODAL */}
-        {showBookModal && (
-          <div
-            className="modal-overlay animate-fade-in"
-            style={{
-              position: 'fixed',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: 'rgba(0,0,0,0.5)',
-              zIndex: 1000,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <div className="glass-panel" style={{ width: '500px', padding: '30px', position: 'relative', maxHeight: '90vh', overflowY: 'auto' }}>
-              <button
-                className="btn-icon-only"
-                style={{ position: 'absolute', top: '20px', right: '20px' }}
-                onClick={() => setShowBookModal(false)}
-              >
-                <X size={20} />
-              </button>
-
-              <div className="card-header-icon-title" style={{ marginBottom: '20px' }}>
-                <Calendar className="header-icon" size={24} />
-                <h2>Prendre un Rendez-vous</h2>
-              </div>
-
-              <form onSubmit={handleBookRdv}>
-                {/* Patient Details */}
-                <div className="form-group-section-title">Informations du Patient</div>
-
-                <div className="form-row-2">
-                  <div className="form-group">
-                    <label className="form-label"><User size={13} /> Nom de famille</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      placeholder="Ex: Benali"
-                      value={bookForm.nom}
-                      onChange={(e) => setBookForm(prev => ({ ...prev, nom: e.target.value }))}
-                      required
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label"><User size={13} /> Prénom</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      placeholder="Ex: Farid"
-                      value={bookForm.prenom}
-                      onChange={(e) => setBookForm(prev => ({ ...prev, prenom: e.target.value }))}
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label"><Phone size={13} /> Numéro de Téléphone</label>
-                  <input
-                    type="tel"
-                    className="form-input"
-                    placeholder="Ex: 0550123456"
-                    value={bookForm.telephone}
-                    onChange={(e) => setBookForm(prev => ({ ...prev, telephone: e.target.value }))}
-                    required
-                  />
-                </div>
-
-                <div className="form-row-2">
-                  <div className="form-group">
-                    <label className="form-label">Date de Naissance</label>
-                    <input
-                      type="date"
-                      className="form-input"
-                      value={bookForm.date_naissance}
-                      onChange={(e) => setBookForm(prev => ({ ...prev, date_naissance: e.target.value }))}
-                      required
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">Genre</label>
-                    <select
-                      className="form-input form-select"
-                      value={bookForm.genre}
-                      onChange={(e) => setBookForm(prev => ({ ...prev, genre: e.target.value }))}
-                    >
-                      <option value="M">Masculin</option>
-                      <option value="F">Féminin</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Consultation Details */}
-                <div className="form-group-section-title" style={{ marginTop: '15px' }}>Détails de la Consultation</div>
-
-                <div className="form-row-2">
-                  <div className="form-group">
-                    <label className="form-label">Date du rdv</label>
-                    <input
-                      type="date"
-                      className="form-input"
-                      value={bookForm.date_rdv}
-                      onChange={(e) => setBookForm(prev => ({ ...prev, date_rdv: e.target.value }))}
-                      required
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">Heure du rdv</label>
-                    <input
-                      type="time"
-                      className="form-input"
-                      value={bookForm.heure_rdv}
-                      onChange={(e) => setBookForm(prev => ({ ...prev, heure_rdv: e.target.value }))}
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="form-group" style={{ marginBottom: '25px' }}>
-                  <label className="form-label">Motif de Visite</label>
-                  <select
-                    className="form-input form-select"
-                    value={bookForm.motif}
-                    onChange={(e) => setBookForm(prev => ({ ...prev, motif: e.target.value }))}
-                  >
-                    <option value="Consultation standard">Consultation standard</option>
-                    <option value="Détartrage">Détartrage</option>
-                    <option value="Douleur Molaire">Douleur dentaire</option>
-                    <option value="Orthodontie">Contrôle ODF</option>
-                    <option value="Extraction">Extraction chirurgicale</option>
-                  </select>
-                </div>
-
-                <button type="submit" className="btn btn-primary btn-full-width">
-                  <Plus size={18} />
-                  Planifier le Rendez-vous
-                </button>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {/* 2. REPORT MODAL (RESCHEDULE APPOINTMENT) */}
-        {reportingRdv && (
-          <div
-            className="modal-overlay animate-fade-in"
-            style={{
-              position: 'fixed',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: 'rgba(0,0,0,0.5)',
-              zIndex: 1000,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <div className="glass-panel" style={{ width: '400px', padding: '30px', position: 'relative' }}>
-              <button
-                className="btn-icon-only"
-                style={{ position: 'absolute', top: '20px', right: '20px' }}
-                onClick={() => setReportingRdv(null)}
-              >
-                <X size={20} />
-              </button>
-              <h2 style={{ marginBottom: '10px' }}>Reporter le Rendez-vous</h2>
-              <p className="text-muted" style={{ marginBottom: '20px', fontSize: '14px' }}>
-                Patient: <strong>{reportingRdv.patient?.nom?.toUpperCase()} {reportingRdv.patient?.prenom}</strong>
-              </p>
-
-              <form onSubmit={handleReportRdvSubmit}>
-                <div className="form-group" style={{ marginBottom: '15px' }}>
-                  <label className="form-label">Nouvelle Date</label>
-                  <input
-                    type="date"
-                    className="form-input"
-                    value={reportDate}
-                    onChange={(e) => setReportDate(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="form-group" style={{ marginBottom: '20px' }}>
-                  <label className="form-label">Nouvel Heure</label>
-                  <input
-                    type="time"
-                    className="form-input"
-                    value={reportTime}
-                    onChange={(e) => setReportTime(e.target.value)}
-                    required
-                  />
-                </div>
-                <button type="submit" className="btn btn-primary btn-full-width">
-                  Enregistrer la modification
-                </button>
-              </form>
-            </div>
-          </div>
-        )}
-
         {/* MODAL: Day Details */}
         {selectedDayRdv && (
           <div className="modal-overlay animate-fade-in" style={{
@@ -1093,25 +837,22 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                       </tr>
                     </thead>
                     <tbody>
-                      {(selectedDayRdv.appointments || []).map(appt => (
+                      {selectedDayRdv.appointments.map(appt => (
                         <tr key={appt.id}>
                           <td>{appt.patient?.nom?.toUpperCase()} {appt.patient?.prenom}</td>
                           <td>{appt.heure_rdv}</td>
                           <td>
-                            <span className={`status-tag ${appt.statut === 'TERMINE' ? 'success' : 'info'}`}>
-                              {appt.statut}
-                            </span>
+                            <span className={`status-tag ${appt.statut === 'TERMINE' ? 'success' : 'info'}`}>{appt.statut}</span>
                           </td>
                           <td className="text-right actions-column">
                             {appt.statut !== 'TERMINE' && (
                               <>
-                                <button className="btn btn-secondary btn-sm mr-5" onClick={() => openReportModal(appt)}>
-                                  Reporter
-                                </button>
-                                <button className="btn btn-danger-outline btn-sm" onClick={() => handleCancelRdv(appt.id)}>
-                                  Annuler
-                                </button>
+                                <button className="btn btn-secondary btn-sm mr-5" onClick={() => openReportModal(appt)}>Reporter</button>
+                                <button className="btn btn-danger-outline btn-sm" onClick={() => handleCancelRdv(appt.id)}>Annuler</button>
                               </>
+                            )}
+                            {appt.statut === 'TERMINE' && (
+                              <button className="btn btn-success btn-sm" onClick={() => handlePayAppointment(appt.id)}>Payé</button>
                             )}
                           </td>
                         </tr>
@@ -1120,6 +861,211 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                   </table>
                 </div>
               )}
+            </div>
+          </div>
+        )}
+
+        {/* BOOKING RDV OVERLAY MODAL */}
+        {showBookModal && (
+          <div
+            className="modal-overlay animate-fade-in"
+            style={{
+              position: 'fixed',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: 'rgba(0,0,0,0.5)',
+              zIndex: 1000,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}
+          >
+            <div className="glass-panel" style={{ width: '500px', padding: '30px', position: 'relative', maxHeight: '90vh', overflowY: 'auto' }}>
+              <button
+                className="btn-icon-only"
+                style={{ position: 'absolute', top: '20px', right: '20px' }}
+                onClick={() => setShowBookModal(false)}
+              >
+                <X size={20} />
+              </button>
+
+              <div className="card-header-icon-title" style={{ marginBottom: '20px' }}>
+                <Calendar className="header-icon" size={24} />
+                <h2>Prendre un Rendez-vous</h2>
+              </div>
+
+              <form onSubmit={handleBookRdv}>
+                {/* Patient Details */}
+                <div className="form-group-section-title">Informations du Patient</div>
+
+                <div className="form-row-2">
+                  <div className="form-group">
+                    <label className="form-label"><User size={13} /> Nom de famille</label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      placeholder="Ex: Benali"
+                      value={bookForm.nom}
+                      onChange={e => setBookForm(prev => ({ ...prev, nom: e.target.value }))}
+                      required
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label"><User size={13} /> Prénom</label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      placeholder="Ex: Farid"
+                      value={bookForm.prenom}
+                      onChange={e => setBookForm(prev => ({ ...prev, prenom: e.target.value }))}
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label"><Phone size={13} /> Numéro de Téléphone</label>
+                  <input
+                    type="tel"
+                    className="form-input"
+                    placeholder="Ex: 0550123456"
+                    value={bookForm.telephone}
+                    onChange={e => setBookForm(prev => ({ ...prev, telephone: e.target.value }))}
+                    required
+                  />
+                </div>
+
+                <div className="form-row-2">
+                  <div className="form-group">
+                    <label className="form-label">Date de Naissance</label>
+                    <input
+                      type="date"
+                      className="form-input"
+                      value={bookForm.date_naissance}
+                      onChange={e => setBookForm(prev => ({ ...prev, date_naissance: e.target.value }))}
+                      required
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Genre</label>
+                    <select
+                      className="form-input form-select"
+                      value={bookForm.genre}
+                      onChange={e => setBookForm(prev => ({ ...prev, genre: e.target.value }))}
+                    >
+                      <option value="M">Masculin</option>
+                      <option value="F">Féminin</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Consultation Details */}
+                <div className="form-group-section-title" style={{ marginTop: '15px' }}>Détails de la Consultation</div>
+
+                <div className="form-row-2">
+                  <div className="form-group">
+                    <label className="form-label">Date du rdv</label>
+                    <input
+                      type="date"
+                      className="form-input"
+                      value={bookForm.date_rdv}
+                      onChange={e => setBookForm(prev => ({ ...prev, date_rdv: e.target.value }))}
+                      required
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Heure du rdv</label>
+                    <input
+                      type="time"
+                      className="form-input"
+                      value={bookForm.heure_rdv}
+                      onChange={e => setBookForm(prev => ({ ...prev, heure_rdv: e.target.value }))}
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="form-group" style={{ marginBottom: '25px' }}>
+                  <label className="form-label">Motif de Visite</label>
+                  <select
+                    className="form-input form-select"
+                    value={bookForm.motif}
+                    onChange={e => setBookForm(prev => ({ ...prev, motif: e.target.value }))}
+                  >
+                    <option value="Consultation standard">Consultation standard</option>
+                    <option value="Détartrage">Détartrage</option>
+                    <option value="Douleur Molaire">Douleur dentaire</option>
+                    <option value="Orthodontie">Contrôle ODF</option>
+                    <option value="Extraction">Extraction chirurgicale</option>
+                  </select>
+                </div>
+
+                <button type="submit" className="btn btn-primary btn-full-width">
+                  <Plus size={18} />
+                  Planifier le Rendez-vous
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* REPORT MODAL (RESCHEDULE APPOINTMENT) */}
+        {reportingRdv && (
+          <div
+            className="modal-overlay animate-fade-in"
+            style={{
+              position: 'fixed',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: 'rgba(0,0,0,0.5)',
+              zIndex: 1000,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}
+          >
+            <div className="glass-panel" style={{ width: '400px', padding: '30px', position: 'relative' }}>
+              <button
+                className="btn-icon-only"
+                style={{ position: 'absolute', top: '20px', right: '20px' }}
+                onClick={() => setReportingRdv(null)}
+              >
+                <X size={20} />
+              </button>
+              <h2 style={{ marginBottom: '10px' }}>Reporter le Rendez-vous</h2>
+              <p className="text-muted" style={{ marginBottom: '20px', fontSize: '14px' }}>
+                Patient: <strong>{reportingRdv.patient?.nom?.toUpperCase()} {reportingRdv.patient?.prenom}</strong>
+              </p>
+
+              <form onSubmit={handleReportRdvSubmit}>
+                <div className="form-group" style={{ marginBottom: '15px' }}>
+                  <label className="form-label">Nouvelle Date</label>
+                  <input
+                    type="date"
+                    className="form-input"
+                    value={reportDate}
+                    onChange={e => setReportDate(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="form-group" style={{ marginBottom: '20px' }}>
+                  <label className="form-label">Nouvel Heure</label>
+                  <input
+                    type="time"
+                    className="form-input"
+                    value={reportTime}
+                    onChange={e => setReportTime(e.target.value)}
+                    required
+                  />
+                </div>
+                <button type="submit" className="btn btn-primary btn-full-width">
+                  Enregistrer la modification
+                </button>
+              </form>
             </div>
           </div>
         )}

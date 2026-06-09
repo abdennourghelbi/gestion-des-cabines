@@ -4,6 +4,7 @@ from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 from django.db.models import F, Sum
 from django.utils import timezone
+from django.shortcuts import get_object_or_404
 from .models import Appointment, LiveQueue, Patient, Medicament, Ordonnance
 from .serializers import (
     AppointmentSerializer, LiveQueueReadSerializer, AppointmentReadSerializer,
@@ -16,7 +17,7 @@ class CreateRendezVousView(APIView):
 
     def post(self, request):
         if request.user.role != 'SECRETAIRE':
-            return Response({"error": "Seules les secréتاير peuvent gérer les rendez-vous."}, status=status.HTTP_403_FORBIDDEN)
+            return Response({"error": "Seules les secrétaires peuvent gérer les rendez-vous."}, status=status.HTTP_403_FORBIDDEN)
         
         try:
             secretaire_profile = request.user.secretaire_profile
@@ -34,7 +35,7 @@ class CreateRendezVousView(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
-# === 2. الـ Live Queue الذكي اليومي (Optimized) ===
+# === 2. الـ Live Queue الذكي اليومي ===
 class LiveQueueTodayView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -48,7 +49,6 @@ class LiveQueueTodayView(APIView):
         else:
             return Response({"error": "Rôle non autorisé."}, status=status.HTTP_403_FORBIDDEN)
 
-        # Optimization: إستعمال select_related لمنع الـ N+1 Queries تماماً
         queue_items = LiveQueue.objects.filter(
             medecin=medecin_target,
             jour=today,
@@ -59,7 +59,7 @@ class LiveQueueTodayView(APIView):
         return Response(serializer.data, status=status.HTTP_200_OK)
 
 
-# === 3. تحديث حالة الطابور حركياً ===
+# === 3. تحديث حالة الطابور حركياً (تم إصلاح الخطأ 400 هنا) ===
 class UpdateQueueStatusView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -67,44 +67,72 @@ class UpdateQueueStatusView(APIView):
         if request.user.role != 'SECRETAIRE':
             return Response({"error": "Action non autorisée."}, status=status.HTTP_403_FORBIDDEN)
             
-        next_status = request.data.get('statut')
+        # قراءة الحالة سواء أرسلها الفرونت إند باسم statut أو etat_actuel لتفادي أي تعارض
+        next_status = request.data.get('statut') or request.data.get('etat_actuel')
         if not next_status:
             return Response({"error": "Le champ statut est obligatoire."}, status=status.HTTP_400_BAD_REQUEST)
             
-        try:
-            queue_entry = LiveQueue.objects.get(id=queue_id)
-            rdv = queue_entry.appointment
-        except LiveQueue.DoesNotExist:
-            return Response({"error": "Entrée de file d'attente introuvable."}, status=status.HTTP_404_NOT_FOUND)
-            
+        # إصلاح ذكي: البحث باستخدام معرف الموعد المبعوث من الفرونت إند أولاً، ثم كخيار بديل معرف الطابور
+        rdv = Appointment.objects.filter(id=queue_id).first()
+        queue_entry = None
+
+        if rdv:
+            queue_entry = LiveQueue.objects.filter(appointment=rdv).first()
+        else:
+            # إذا لم يكن المعرف للموعد، نبحث عنه كمعرف طابور مباشر
+            queue_entry = LiveQueue.objects.filter(id=queue_id).first()
+            if queue_entry:
+                rdv = queue_entry.appointment
+
+        # إذا لم نجد الموعد في الحالتين، نحدث الموعد مباشرة كحالة عامة
+        if not rdv:
+            rdv = get_object_or_404(Appointment, id=queue_id)
+
+        # تحديث حالة الموعد وحفظه
         rdv.statut = next_status
         rdv.save()
         
-        if next_status in ["EN_ATTENTE", "ANNULE"]:
-            current_numero = queue_entry.numero_passage
-            queue_entry.delete()
-            
-            # إعادة الترتيب التلقائي (Shifting)
-            LiveQueue.objects.filter(
-                medecin=rdv.medecin,
-                jour=rdv.date_rdv,
-                numero_passage__gt=current_numero
-            ).update(numero_passage=F('numero_passage') - 1)
+        # التحكم في مدخلات الطابور بناءً على الحالة الجديدة
+        if queue_entry:
+            if next_status in ["EN_ATTENTE", "ANNULE"]:
+                current_numero = queue_entry.numero_passage
+                queue_entry.delete()
+                
+                # إعادة الترتيب التلقائي لباقي المرضى في الطابور (Shifting)
+                LiveQueue.objects.filter(
+                    medecin=rdv.medecin,
+                    jour=rdv.date_rdv,
+                    numero_passage__gt=current_numero
+                ).update(numero_passage=F('numero_passage') - 1)
+            else:
+                queue_entry.etat_actuel = next_status
+                queue_entry.save()
         else:
-            queue_entry.etat_actuel = next_status
-            queue_entry.save()
+            # إذا تحول الموعد إلى 'PRESENT' أو 'EN_CONSULT' ولم يكن مسجلاً في الطابور اليومي، نقوم بإنشائه
+            if next_status in ["PRESENT", "EN_CONSULT"]:
+                today = timezone.now().date()
+                total_today = LiveQueue.objects.filter(medecin=rdv.medecin, jour=today).count()
+                LiveQueue.objects.get_or_create(
+                    appointment=rdv,
+                    medecin=rdv.medecin,
+                    jour=today,
+                    defaults={
+                        'numero_passage': total_today + 1,
+                        'etat_actuel': next_status
+                    }
+                )
 
         return Response({
             "message": f"Statut mis à jour vers {next_status} avec succès.",
             "statut": next_status
         }, status=status.HTTP_200_OK)
 
-
-# === 4. إنهاء الفحص وتسجيل السعر (الطبيب) ===
+# === 4. إنهاء الفحص وتسجيل السعر وتمريره للسيكريتيرة ===
 class TerminateAppointmentView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, rdv_id):
+        # التأكد أن المستخدم هو الطبيب
         if request.user.role != 'MEDECIN':
             return Response({"error": "Seul le médecin peut terminer une consultation."}, status=status.HTTP_403_FORBIDDEN)
             
@@ -117,17 +145,38 @@ class TerminateAppointmentView(APIView):
         if not prix_consultation:
             return Response({"error": "Veuillez spécifier le prix de la consultation."}, status=status.HTTP_400_BAD_REQUEST)
             
-        rdv.statut = 'TERMINE'
-        rdv.montant_total = prix_consultation
-        rdv.save()
-        
-        if hasattr(rdv, 'queue_entry'):
-            rdv.queue_entry.delete()
+        from django.db import transaction as db_transaction
+        from finance.models import PaiementTranche  # استيراد موديل الدفع من تطبيق finance
 
-        return Response({"message": "Consultation terminée et prix enregistré."}, status=status.HTTP_200_OK)
+        try:
+            with db_transaction.atomic():
+                # 1. تحديث حالة الموعد وتسجيل المبلغ الإجمالي الذي حدده الطبيب
+                rdv.statut = 'TERMINE'
+                rdv.montant_total = prix_consultation
+                rdv.save()
+                
+                # 2. حذفه من الطابور الحي ليومنا هذا لأنه أكمل الفحص
+                if hasattr(rdv, 'queue_entry'):
+                    rdv.queue_entry.delete()
+
+                # 3. فتح المعاملة المالية تلقائيًا بقيمة 0 DA مدفوعة (في انتظار السيكريتيرة)
+                # هكذا تظهر مباشرة في قائمة المداخيل أو الفواتير غير المدفوعة عند السيكريتيرة
+                PaiementTranche.objects.create(
+                    appointment=rdv, 
+                    montant_verse=0.00  # المريض مازال ما خلصش السيكريتيرة
+                )
+
+            return Response({
+                "message": "Consultation terminée. La transaction est envoyée à la secrétaire.",
+                "rdv_id": rdv.id,
+                "montant_total": rdv.montant_total
+            }, status=status.HTTP_200_OK)
+
+        except Exception as e:
+            return Response({"error": f"Une erreur est survenue : {str(e)}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
-# === 5. الدفع وتأكيد استلام المبلغ (مؤمنة 100%) ===
+# === 5. الدفع وتأكيد استلام المبلغ ===
 class PayAppointmentView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -142,7 +191,6 @@ class PayAppointmentView(APIView):
         
         montant_verse = request.data.get('montant_verse')
         if not montant_verse:
-            # الحساب التلقائي المتبقي الآمن
             montant_verse = float(rdv.montant_total) - float(rdv.montant_paye)
         
         if float(montant_verse) <= 0:
@@ -289,7 +337,7 @@ class PatientListView(APIView):
         return Response(data, status=status.HTTP_200_OK)
 
 
-# === 11. تفاصيل المريض والملف الطبي المالي ===
+# === 11. ملف المريض الكامل ===
 class PatientDetailView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -345,7 +393,7 @@ class PatientDetailView(APIView):
         }, status=status.HTTP_200_OK)
 
 
-# === 12. بيانات التقويم ===
+# === 12. بيانات التقويم والمواعيد المجدولة ===
 class CalendarDataView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -384,7 +432,7 @@ class CalendarDataView(APIView):
         }, status=status.HTTP_200_OK)
 
 
-# === 13. دليل الأدوية للطبيب ===
+# === 13. دليل الأدوية ===
 class MedicamentListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -440,7 +488,6 @@ class OrdonnanceCreateListView(APIView):
         else:
             return Response({"error": "Non autorisé."}, status=status.HTTP_403_FORBIDDEN)
 
-        # Optimization: prefetch_related لجلب تفاصيل الوصفة كاملة في استعلام واحد
         ordonnances = Ordonnance.objects.filter(patient_id=patient_id, medecin=medecin_user).prefetch_related('items')
         serializer = OrdonnanceSerializer(ordonnances, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
