@@ -6,7 +6,6 @@ import {
   LogOut,
   Check,
   Search,
-  TrendingUp,
   Stethoscope,
   X,
   Plus,
@@ -92,6 +91,10 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
     transactions: [],
     a_payer: []
   });
+
+  const [selectedPayAppt, setSelectedPayAppt] = useState<any | null>(null);
+  const [payPaymentMethod, setPayPaymentMethod] = useState<string>('ESPECE');
+  const [payMontantVerse, setPayMontantVerse] = useState<string>('');
 
   // Filters for Transactions
   const [finSearchName, setFinSearchName] = useState('');
@@ -245,13 +248,23 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
   };
 
   // ==================== ACTIONS: FINANCE ====================
-  const handlePayAppointment = async (rdvId: number) => {
+  const handleOpenPayModal = (appt: any) => {
+    setSelectedPayAppt(appt);
+    setPayPaymentMethod('ESPECE');
+    setPayMontantVerse(String(appt.reste_a_payer !== undefined ? appt.reste_a_payer : (appt.montant_total || '')));
+  };
+
+  const handlePayAppointmentSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedPayAppt) return;
     try {
       const token = localStorage.getItem('clinix_access_token');
       if (!token) return;
 
-      await payAppointment(rdvId, token);
+      const amt = payMontantVerse ? Number(payMontantVerse) : undefined;
+      await payAppointment(selectedPayAppt.id, token, payPaymentMethod, amt);
       alert('Paiement validé avec succès !');
+      setSelectedPayAppt(null);
       fetchData(); // Refresh data to move it to transactions
     } catch (error) {
       console.error("Error paying appointment:", error);
@@ -319,7 +332,6 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
     return true;
   });
 
-  const totalRevenue = financeData?.recette_totale || 0;
   const monthlyRevenue = financeData?.recette_aujourdhui || 0; // Using this as today revenue conceptually
 
   // ==================== RENDER ====================
@@ -563,28 +575,37 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                                   <td>{appt.heure_rdv}</td>
                                   <td>{appt.motif}</td>
                                   <td className="text-right">
-                                    <span className={`status-tag ${
-                                      appt.statut === 'TERMINE' ? 'success' :
-                                        appt.statut === 'PRESENT' || appt.statut === 'EN_CONSULT' ? 'info' :
-                                          appt.statut === 'ANNULE' ? 'danger' : 'warning'
-                                    }`}>
-                                      {appt.statut}
-                                    </span>
-                                  </td>
-                                  <td className="text-right actions-column">
-                                    {appt.statut !== 'ANNULE' && appt.statut !== 'TERMINE' && (
-                                      <>
-                                        <button
-                                          className="btn btn-secondary btn-sm mr-5"
-                                          onClick={() => openReportModal(appt)}
-                                        >Reporter</button>
-                                        <button
-                                          className="btn btn-danger-outline btn-sm"
-                                          onClick={() => handleCancelRdv(appt.id)}
-                                        >Annuler</button>
-                                      </>
-                                    )}
-                                  </td>
+                                     <span className={`status-tag ${
+                                       appt.statut === 'TERMINE' || appt.statut === 'ARCHIVED' || appt.statut === 'PAID' ? 'success' :
+                                         appt.statut === 'PRESENT' || appt.statut === 'EN_CONSULT' ? 'info' :
+                                           appt.statut === 'ANNULE' ? 'danger' : 'warning'
+                                     }`}>
+                                       {appt.statut}
+                                     </span>
+                                   </td>
+                                   <td className="text-right actions-column">
+                                     {appt.statut === 'EN_ATTENTE' && (
+                                       <button
+                                         className="btn btn-success btn-sm mr-5"
+                                         onClick={() => handleQueueStatusChange(appt.id, 'PRESENT')}
+                                         style={{ marginRight: '8px' }}
+                                       >
+                                         Marquer Présent
+                                       </button>
+                                     )}
+                                     {appt.statut !== 'ANNULE' && appt.statut !== 'TERMINE' && appt.statut !== 'PAID' && appt.statut !== 'ARCHIVED' && appt.statut !== 'PENDING_PAYMENT' && (
+                                       <>
+                                         <button
+                                           className="btn btn-secondary btn-sm mr-5"
+                                           onClick={() => openReportModal(appt)}
+                                         >Reporter</button>
+                                         <button
+                                           className="btn btn-danger-outline btn-sm"
+                                           onClick={() => handleCancelRdv(appt.id)}
+                                         >Annuler</button>
+                                       </>
+                                     )}
+                                   </td>
                                 </tr>
                               ))
                             )}
@@ -699,6 +720,59 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                         <span className="stats-title">Caisse du jour</span>
                         <span className="stats-value">{monthlyRevenue.toLocaleString()} DA</span>
                       </div>
+                    </div>
+                  </div>
+                  {/* File d'attente des paiements */}
+                  <div className="glass-panel content-card mt-20">
+                    <div className="card-header">
+                      <h2>File d'attente des paiements</h2>
+                      <span className="patient-count-indicator">
+                        {(financeData?.a_payer || []).length} patient(s) en attente de paiement
+                      </span>
+                    </div>
+
+                    <div className="table-responsive">
+                      <table className="ledger-table">
+                        <thead>
+                          <tr>
+                            <th>Patient</th>
+                            <th>Motif</th>
+                            <th>Médecin</th>
+                            <th>Montant total (DA)</th>
+                            <th>Montant payé (DA)</th>
+                            <th>Reste à payer (DA)</th>
+                            <th className="text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(financeData?.a_payer || []).length === 0 ? (
+                            <tr>
+                              <td colSpan={7} className="text-center text-muted py-20">
+                                Aucun patient en attente de paiement.
+                              </td>
+                            </tr>
+                          ) : (
+                            (financeData?.a_payer || []).map((appt) => (
+                              <tr key={appt.id}>
+                                <td><strong>{appt.patient}</strong></td>
+                                <td>{appt.motif}</td>
+                                <td>{appt.doctor}</td>
+                                <td>{appt.montant_total} DA</td>
+                                <td>{appt.montant_paye} DA</td>
+                                <td className="font-bold text-red-600" style={{ color: '#e74c3c', fontWeight: 'bold' }}>{appt.reste_a_payer} DA</td>
+                                <td className="text-right">
+                                  <button
+                                    className="btn btn-success btn-sm"
+                                    onClick={() => handleOpenPayModal(appt)}
+                                  >
+                                    Encaisser
+                                  </button>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
                     </div>
                   </div>
 
@@ -842,17 +916,17 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                           <td>{appt.patient?.nom?.toUpperCase()} {appt.patient?.prenom}</td>
                           <td>{appt.heure_rdv}</td>
                           <td>
-                            <span className={`status-tag ${appt.statut === 'TERMINE' ? 'success' : 'info'}`}>{appt.statut}</span>
+                            <span className={`status-tag ${appt.statut === 'ARCHIVED' || appt.statut === 'PAID' ? 'success' : 'info'}`}>{appt.statut}</span>
                           </td>
                           <td className="text-right actions-column">
-                            {appt.statut !== 'TERMINE' && (
+                            {appt.statut !== 'ARCHIVED' && appt.statut !== 'PAID' && appt.statut !== 'TERMINE' && appt.statut !== 'PENDING_PAYMENT' && (
                               <>
                                 <button className="btn btn-secondary btn-sm mr-5" onClick={() => openReportModal(appt)}>Reporter</button>
                                 <button className="btn btn-danger-outline btn-sm" onClick={() => handleCancelRdv(appt.id)}>Annuler</button>
                               </>
                             )}
-                            {appt.statut === 'TERMINE' && (
-                              <button className="btn btn-success btn-sm" onClick={() => handlePayAppointment(appt.id)}>Payé</button>
+                            {(appt.statut === 'TERMINE' || appt.statut === 'PENDING_PAYMENT') && (
+                              <button className="btn btn-success btn-sm" onClick={() => handleOpenPayModal(appt)}>Payé</button>
                             )}
                           </td>
                         </tr>
@@ -1064,6 +1138,77 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                 </div>
                 <button type="submit" className="btn btn-primary btn-full-width">
                   Enregistrer la modification
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
+        {/* PAYMENT MODAL (CONFIRM PAYMENT) */}
+        {selectedPayAppt && (
+          <div
+            className="modal-overlay animate-fade-in"
+            style={{
+              position: 'fixed',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: 'rgba(0,0,0,0.5)',
+              zIndex: 1000,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}
+          >
+            <div className="glass-panel" style={{ width: '450px', padding: '30px', position: 'relative' }}>
+              <button
+                className="btn-icon-only"
+                style={{ position: 'absolute', top: '20px', right: '20px' }}
+                onClick={() => setSelectedPayAppt(null)}
+              >
+                <X size={20} />
+              </button>
+              <h2 style={{ marginBottom: '10px' }}>Encaisser le Paiement</h2>
+              <p className="text-muted" style={{ marginBottom: '20px', fontSize: '14px' }}>
+                Veuillez valider le paiement du patient.
+              </p>
+
+              <div style={{ background: 'var(--bg-secondary)', padding: '15px', borderRadius: '8px', marginBottom: '20px' }}>
+                <div style={{ marginBottom: '8px' }}>Patient: <strong>{selectedPayAppt.patient}</strong></div>
+                <div style={{ marginBottom: '8px' }}>Médecin: <strong>{selectedPayAppt.doctor}</strong></div>
+                <div style={{ marginBottom: '8px' }}>Motif: <strong>{selectedPayAppt.motif}</strong></div>
+                <div>Tarif fixé par le Médecin: <strong className="text-success">{selectedPayAppt.montant_total || selectedPayAppt.prix} DA</strong></div>
+              </div>
+
+              <form onSubmit={handlePayAppointmentSubmit}>
+                <div className="form-group" style={{ marginBottom: '15px' }}>
+                  <label className="form-label">Montant à encaisser (DA)</label>
+                  <input
+                    type="number"
+                    className="form-input"
+                    value={payMontantVerse}
+                    onChange={e => setPayMontantVerse(e.target.value)}
+                    required
+                    min="1"
+                  />
+                </div>
+
+                <div className="form-group" style={{ marginBottom: '25px' }}>
+                  <label className="form-label">Méthode de paiement</label>
+                  <select
+                    className="form-input form-select"
+                    value={payPaymentMethod}
+                    onChange={e => setPayPaymentMethod(e.target.value)}
+                  >
+                    <option value="ESPECE">Espèce</option>
+                    <option value="CARTE">Carte</option>
+                    <option value="CHEQUE">Chèque</option>
+                  </select>
+                </div>
+
+                <button type="submit" className="btn btn-success btn-full-width">
+                  <Check size={18} />
+                  Marquer comme payé
                 </button>
               </form>
             </div>

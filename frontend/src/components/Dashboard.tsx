@@ -13,7 +13,8 @@ import {
   X,
   Calendar,
   User,
-  Filter
+  Filter,
+  Activity
 } from 'lucide-react';
 import { addSecretaire } from '../api/auth';
 import { getLiveQueue, updateQueueStatus, terminateAppointment, getCalendarData, getPatientsList, getPatientDetail } from '../api/appointments';
@@ -21,6 +22,7 @@ import type { UserProfile, LiveQueueItem, Appointment, Medicament } from '../typ
 import MedicamentCatalog from './MedicamentCatalog';
 import PrescriptionTab from './PrescriptionTab';
 import FinanceView from './FinanceView';
+import ActivityLogView from './ActivityLogView';
 import './Dashboard.css';
 import './CalendarView.css';
 
@@ -249,6 +251,16 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
             >
               <FileText size={18} />
               <span>Gestion des Médicaments</span>
+            </button>
+          )}
+
+          {user.role !== 'SECRETAIRE' && (
+            <button 
+              className={`nav-item ${activeTab === 'audit' ? 'active' : ''}`}
+              onClick={() => setActiveTab('audit')}
+            >
+              <Activity size={18} />
+              <span>Traçabilité & Audit</span>
             </button>
           )}
         </nav>
@@ -639,12 +651,21 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
 
           {/* TAB 4: FINANCE & SPLIT-PAYMENTS */}
           {activeTab === 'finance' && (
-            <FinanceView userRole={user.role || ''} />
+            <FinanceView
+              userRole={user.role || ''}
+              clinicName={user.nom_cabinet || 'Cabinet Médical'}
+              doctorName={`Dr. ${user.last_name} ${user.first_name}`}
+            />
           )}
 
           {/* TAB 5: MEDICAMENT CATALOG */}
           {activeTab === 'medicaments' && (
             <MedicamentCatalog />
+          )}
+
+          {/* TAB 6: AUDIT & TRAÇABILITÉ */}
+          {activeTab === 'audit' && (
+            <ActivityLogView />
           )}
 
         </div>

@@ -30,12 +30,23 @@ class Depense(models.Model):
 
 
 class PaiementTranche(models.Model):
+    PAYMENT_METHOD_CHOICES = [
+        ('ESPECE', 'Espèce'),
+        ('CARTE', 'Carte'),
+        ('CHEQUE', 'Chèque'),
+    ]
+
     appointment = models.ForeignKey(Appointment, on_delete=models.CASCADE, related_name='paiement_tranches')
     montant_verse = models.DecimalField(max_digits=10, decimal_places=2)
     date_versement = models.DateTimeField(auto_now_add=True)
+    payment_method = models.CharField(
+        max_length=20,
+        choices=PAYMENT_METHOD_CHOICES,
+        default='ESPECE',
+    )
 
     class Meta:
         ordering = ['-date_versement']
 
     def __str__(self):
-        return f"Versement de {self.montant_verse} DA pour RDV {self.appointment.id}"
+        return f"Versement de {self.montant_verse} DA pour RDV {self.appointment.id} ({self.get_payment_method_display()})"

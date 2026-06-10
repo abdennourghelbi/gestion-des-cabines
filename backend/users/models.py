@@ -71,3 +71,26 @@ class Secretaire(models.Model):
 
     def __str__(self):
         return f"Secrétaire {self.user.first_name} (Chez {self.medecin_employeur})"
+
+
+class ActivityLog(models.Model):
+    ACTION_CHOICES = [
+        ('CREATE', 'Création'),
+        ('UPDATE', 'Modification'),
+        ('DELETE', 'Suppression'),
+        ('CANCEL', 'Annulation'),
+        ('RESCHEDULE', 'Report'),
+    ]
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='activities')
+    medecin = models.ForeignKey(User, on_delete=models.CASCADE, related_name='cabinet_activities')
+    action_type = models.CharField(max_length=50, choices=ACTION_CHOICES)
+    target_model = models.CharField(max_length=100) # e.g. Appointment, Patient, PaiementTranche, Depense
+    description = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.user} - {self.action_type} - {self.created_at}"
+

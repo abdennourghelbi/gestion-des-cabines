@@ -112,8 +112,11 @@ export const terminateAppointment = async (rdvId: number, prix: number, token: s
   return response.json();
 };
 
-export const payAppointment = async (rdvId: number, token: string, montant_verse?: number) => {
-  const bodyData = montant_verse !== undefined ? { montant_verse } : {};
+export const payAppointment = async (rdvId: number, token: string, paymentMethod: string, montant_verse?: number) => {
+  const bodyData = {
+    payment_method: paymentMethod,
+    ...(montant_verse !== undefined ? { montant_verse } : {})
+  };
   const response = await fetch(`${API_BASE_URL}/appointments/pay/${rdvId}/`, {
     method: 'POST',
     headers: getHeaders(token),
@@ -170,3 +173,35 @@ export const getCalendarData = async (token: string, month?: number, year?: numb
   if (!response.ok) throw new Error("Erreur de chargement des données du calendrier");
   return response.json();
 };
+
+export const getFinanceReport = async (token: string, dateFrom: string, dateTo: string) => {
+  const url = `${API_BASE_URL}/finance/report/?date_from=${dateFrom}&date_to=${dateTo}`;
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: getHeaders(token),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => null);
+    throw err || new Error("Erreur lors de la génération du rapport financier");
+  }
+  return response.json();
+};
+
+export const getActivityLogs = async (token: string) => {
+  const response = await fetch(`${API_BASE_URL}/users/activity-logs/`, {
+    method: 'GET',
+    headers: getHeaders(token),
+  });
+  if (!response.ok) throw new Error("Erreur lors de la récupération de l'historique d'activité");
+  return response.json();
+};
+
+export const getSecretaireStats = async (token: string) => {
+  const response = await fetch(`${API_BASE_URL}/users/secretaire-stats/`, {
+    method: 'GET',
+    headers: getHeaders(token),
+  });
+  if (!response.ok) throw new Error("Erreur lors de la récupération des performances de la secrétaire");
+  return response.json();
+};
+

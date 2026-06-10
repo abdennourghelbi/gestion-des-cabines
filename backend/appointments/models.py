@@ -24,11 +24,14 @@ class Patient(models.Model):
 class Appointment(models.Model):
     """Rendez‑vous d'un patient avec un médecin."""
     class Status(models.TextChoices):
-        EN_ATTENTE   = "EN_ATTENTE",   "En attente"          # مبرمج برك
-        PRESENT      = "PRESENT",      "Présent au cabinet"  # وصل للعيادة (يبان عند الطبيب)
-        EN_CONSULT   = "EN_CONSULT",   "En consultation"     # دخل لداخل عند الطبيب
-        TERMINE      = "TERMINE",      "Terminé"             # كمل الفحص وبان عند السيكريتيرة باش تخلصو
-        ANNULE       = "ANNULE",       "Annulé"
+        EN_ATTENTE      = "EN_ATTENTE",   "En attente"          # مبرمج برك
+        PRESENT         = "PRESENT",      "Présent au cabinet"  # وصل للعيادة (يبان عند الطبيب)
+        EN_CONSULT      = "EN_CONSULT",   "En consultation"     # دخل لداخل عند الطبيب
+        TERMINE         = "TERMINE",      "Terminé"             # كمل الفحص وبان عند السيكريتيرة باش تخلصو
+        PENDING_PAYMENT = "PENDING_PAYMENT", "En attente de paiement"
+        PAID            = "PAID",         "Payé"
+        ARCHIVED        = "ARCHIVED",     "Archivé dans l'historique"
+        ANNULE          = "ANNULE",       "Annulé"
 
     patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name="appointments")
     medecin = models.ForeignKey(

@@ -146,12 +146,11 @@ class TerminateAppointmentView(APIView):
             return Response({"error": "Veuillez spécifier le prix de la consultation."}, status=status.HTTP_400_BAD_REQUEST)
             
         from django.db import transaction as db_transaction
-        from finance.models import PaiementTranche  # استيراد موديل الدفع من تطبيق finance
 
         try:
             with db_transaction.atomic():
-                # 1. تحديث حالة الموعد وتسجيل المبلغ الإجمالي الذي حدده الطبيب
-                rdv.statut = 'TERMINE'
+                # 1. تحديث حالة الموعد وتسجيل المبلغ الإجمالي الذي حدده الطبيب (PENDING_PAYMENT)
+                rdv.statut = 'PENDING_PAYMENT'
                 rdv.montant_total = prix_consultation
                 rdv.save()
                 
@@ -159,15 +158,8 @@ class TerminateAppointmentView(APIView):
                 if hasattr(rdv, 'queue_entry'):
                     rdv.queue_entry.delete()
 
-                # 3. فتح المعاملة المالية تلقائيًا بقيمة 0 DA مدفوعة (في انتظار السيكريتيرة)
-                # هكذا تظهر مباشرة في قائمة المداخيل أو الفواتير غير المدفوعة عند السيكريتيرة
-                PaiementTranche.objects.create(
-                    appointment=rdv, 
-                    montant_verse=0.00  # المريض مازال ما خلصش السيكريتيرة
-                )
-
             return Response({
-                "message": "Consultation terminée. La transaction est envoyée à la secrétaire.",
+                "message": "Consultation terminée. En attente de paiement chez la secrétaire.",
                 "rdv_id": rdv.id,
                 "montant_total": rdv.montant_total
             }, status=status.HTTP_200_OK)
@@ -190,6 +182,8 @@ class PayAppointmentView(APIView):
             return Response({"error": "Rendez-vous introuvable."}, status=status.HTTP_404_NOT_FOUND)
         
         montant_verse = request.data.get('montant_verse')
+        payment_method = request.data.get('payment_method', 'ESPECE')
+        
         if not montant_verse:
             montant_verse = float(rdv.montant_total) - float(rdv.montant_paye)
         
@@ -197,9 +191,29 @@ class PayAppointmentView(APIView):
             return Response({"error": "Le montant doit être supérieur à 0 DA."}, status=status.HTTP_400_BAD_REQUEST)
             
         from finance.models import PaiementTranche
-        PaiementTranche.objects.create(appointment=rdv, montant_verse=montant_verse)
+        from django.db import transaction as db_transaction
 
-        return Response({"message": f"Paiement de {montant_verse} DA validé avec succès."}, status=status.HTTP_200_OK)
+        try:
+            with db_transaction.atomic():
+                PaiementTranche.objects.create(
+                    appointment=rdv, 
+                    montant_verse=montant_verse,
+                    payment_method=payment_method
+                )
+                
+                # Transition: PENDING_PAYMENT -> PAID -> ARCHIVED
+                rdv.statut = 'PAID'
+                rdv.save()
+                
+                rdv.statut = 'ARCHIVED'
+                rdv.save()
+
+            return Response({
+                "message": f"Paiement de {montant_verse} DA validé avec succès (Méthode: {payment_method}).",
+                "statut": rdv.statut
+            }, status=status.HTTP_200_OK)
+        except Exception as e:
+            return Response({"error": f"Une erreur est survenue : {str(e)}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 # === 6. إلغاء موعد ===
@@ -360,7 +374,7 @@ class PatientDetailView(APIView):
                 "reste": appt.reste_a_payer,
                 "medecin": f"{appt.medecin.first_name} {appt.medecin.last_name}"
             }
-            for appt in appointments if appt.statut == 'TERMINE'
+            for appt in appointments if appt.statut in ['TERMINE', 'PAID', 'ARCHIVED']
         ]
 
         rdvs = [

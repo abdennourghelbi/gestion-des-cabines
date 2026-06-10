@@ -60,3 +60,88 @@ class AddSecretaireView(APIView):
                 status=status.HTTP_201_CREATED
             )
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class ActivityLogListView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if request.user.role != 'MEDECIN':
+            return Response({"error": "Accès réservé aux médecins."}, status=status.HTTP_403_FORBIDDEN)
+
+        # Get logs for this doctor
+        from .models import ActivityLog
+        logs = ActivityLog.objects.filter(medecin=request.user).select_related('user')
+        
+        # Limit to last 200 logs for performance
+        logs = logs.order_by('-created_at')[:200]
+
+        data = [
+            {
+                "id": log.id,
+                "user": f"{log.user.first_name} {log.user.last_name}" if log.user.first_name else log.user.email,
+                "user_role": log.user.role,
+                "action_type": log.action_type,
+                "target_model": log.target_model,
+                "description": log.description,
+                "created_at": log.created_at.strftime('%Y-%m-%d %H:%M:%S'),
+            }
+            for log in logs
+        ]
+        return Response(data, status=status.HTTP_200_OK)
+
+
+class SecretaireStatsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if request.user.role != 'MEDECIN':
+            return Response({"error": "Accès réservé aux médecins."}, status=status.HTTP_403_FORBIDDEN)
+
+        # Find all secretaries linked to this doctor
+        from .models import Secretaire
+        from appointments.models import Appointment
+        from finance.models import PaiementTranche
+        from django.db.models import Sum, Count
+        from django.utils import timezone
+        import datetime
+
+        secretaries = Secretaire.objects.filter(medecin_employeur=request.user.medecin_profile)
+        
+        now = timezone.now()
+        today = now.date()
+        start_of_month = today.replace(day=1)
+
+        stats = []
+        for sec in secretaries:
+            sec_user = sec.user
+            sec_name = f"{sec_user.first_name} {sec_user.last_name}".strip() or sec_user.email
+
+            # 1. Appointments created
+            rdv_today_count = Appointment.objects.filter(secretaire=sec_user, date_rdv=today).count()
+            rdv_month_count = Appointment.objects.filter(secretaire=sec_user, date_rdv__gte=start_of_month, date_rdv__lte=today).count()
+
+            # 2. Payments collected (tranches where appointment was created/managed by secretary)
+            # Since secretary validates payments in PayAppointmentView:
+            # Let's count payments made on appointments managed by this secretary.
+            tranches_today = PaiementTranche.objects.filter(
+                appointment__secretaire=sec_user, 
+                date_versement__date=today
+            ).aggregate(total=Sum('montant_verse'))['total'] or 0.00
+
+            tranches_month = PaiementTranche.objects.filter(
+                appointment__secretaire=sec_user, 
+                date_versement__date__gte=start_of_month,
+                date_versement__date__lte=today
+            ).aggregate(total=Sum('montant_verse'))['total'] or 0.00
+
+            stats.append({
+                "secretaire_name": sec_name,
+                "email": sec_user.email,
+                "rdv_created_today": rdv_today_count,
+                "rdv_created_this_month": rdv_month_count,
+                "collected_today": float(tranches_today),
+                "collected_this_month": float(tranches_month),
+            })
+
+        return Response(stats, status=status.HTTP_200_OK)
