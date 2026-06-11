@@ -107,7 +107,7 @@ class PrescriptionItemSerializer(serializers.ModelSerializer):
         model = PrescriptionItem
         fields = ['id', 'medicament_nom', 'posologie']
 
-
+# ordonnance serializer
 class OrdonnanceSerializer(serializers.ModelSerializer):
     items = PrescriptionItemSerializer(many=True)
 
