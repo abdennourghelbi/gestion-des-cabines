@@ -24,7 +24,8 @@ import {
   reorderQueue,
   getCalendarData,
   getFinanceStats,
-  payAppointment
+  payAppointment,
+  getPatientsList
 } from '../api/appointments';
 import './SecretaryDashboard.css';
 import './CalendarView.css';
@@ -62,6 +63,8 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
   const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
 
   // Booking Form Modal State
+  const [patientsList, setPatientsList] = useState<any[]>([]);
+  const [showPatientDropdown, setShowPatientDropdown] = useState(false);
   const [showBookModal, setShowBookModal] = useState(false);
   const [bookForm, setBookForm] = useState({
     nom: '',
@@ -106,7 +109,7 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
       const token = localStorage.getItem('clinix_access_token');
       if (!token) return;
 
-      const [queueData, planningData, calData, finData] = await Promise.all([
+      const [queueData, planningData, calData, finData, patData] = await Promise.all([
         getLiveQueue(token),
         getPlanning(token),
         getCalendarData(token, currentDate.getMonth() + 1, currentDate.getFullYear()),
@@ -116,14 +119,20 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
           recette_totale: 0,
           transactions: [],
           a_payer: []
-        }))
+        })),
+        getPatientsList(token).catch(() => [])
       ]);
 
-      const sortedQueue = [...(queueData || [])].sort((a, b) => a.numero_passage - b.numero_passage);
+      const sortedQueue = [...(queueData || [])].sort((a, b) => {
+        const timeA = a.rdv?.heure_rdv || '99:99';
+        const timeB = b.rdv?.heure_rdv || '99:99';
+        return timeA.localeCompare(timeB);
+      });
       setQueueList(sortedQueue);
       setAppointments(planningData || []);
       setCalendarData(calData || { stats: { today_count: 0, month_count: 0 }, appointments: [] });
       setFinanceData(finData || { recette_aujourdhui: 0, recette_totale: 0, transactions: [], a_payer: [] });
+      setPatientsList(patData || []);
     } catch (error) {
       console.error("Error fetching data:", error);
     } finally {
@@ -334,6 +343,24 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
 
   const monthlyRevenue = financeData?.recette_aujourdhui || 0; // Using this as today revenue conceptually
 
+  // Autocomplete patient filter
+  const filteredPatients = patientsList.filter(p => 
+    p.nom?.toLowerCase().includes(bookForm.nom.toLowerCase()) || 
+    p.prenom?.toLowerCase().includes(bookForm.nom.toLowerCase())
+  );
+
+  const handlePatientSelect = (patient: any) => {
+    setBookForm(prev => ({
+      ...prev,
+      nom: patient.nom,
+      prenom: patient.prenom,
+      telephone: patient.telephone || '',
+      date_naissance: patient.date_naissance || '1990-01-01',
+      genre: patient.genre || 'M'
+    }));
+    setShowPatientDropdown(false);
+  };
+
   // ==================== RENDER ====================
   return (
     <div className="dashboard-container">
@@ -535,7 +562,7 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                       <div className="card-header">
                         <div className="card-header-icon-title">
                           <Calendar className="header-icon" size={20} />
-                          <h2>Planning complet des rendez-vous</h2>
+                          <h2>Rendez-vous du jour en attente</h2>
                         </div>
                         <button
                           className="btn btn-secondary btn-sm"
@@ -975,16 +1002,50 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                 <div className="form-group-section-title">Informations du Patient</div>
 
                 <div className="form-row-2">
-                  <div className="form-group">
+                  <div className="form-group" style={{ position: 'relative' }}>
                     <label className="form-label"><User size={13} /> Nom de famille</label>
                     <input
                       type="text"
                       className="form-input"
                       placeholder="Ex: Benali"
                       value={bookForm.nom}
-                      onChange={e => setBookForm(prev => ({ ...prev, nom: e.target.value }))}
+                      onFocus={() => setShowPatientDropdown(true)}
+                      onBlur={() => setTimeout(() => setShowPatientDropdown(false), 200)}
+                      onChange={e => {
+                        setBookForm(prev => ({ ...prev, nom: e.target.value }));
+                        setShowPatientDropdown(true);
+                      }}
                       required
                     />
+                    {showPatientDropdown && bookForm.nom.trim() && filteredPatients.length > 0 && (
+                      <div className="dropdown-autocomplete shadow-md border rounded-md" style={{
+                        position: 'absolute',
+                        top: '100%',
+                        left: 0,
+                        right: 0,
+                        backgroundColor: '#fff',
+                        zIndex: 10,
+                        maxHeight: '200px',
+                        overflowY: 'auto',
+                        borderRadius: '6px',
+                        boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)'
+                      }}>
+                        {filteredPatients.map((p, idx) => (
+                          <div
+                            key={p.id || idx}
+                            style={{ padding: '10px 12px', cursor: 'pointer', borderBottom: '1px solid #f1f5f9', transition: 'background-color 0.2s' }}
+                            onMouseDown={() => handlePatientSelect(p)}
+                            onMouseOver={(e) => (e.currentTarget.style.backgroundColor = '#f8fafc')}
+                            onMouseOut={(e) => (e.currentTarget.style.backgroundColor = '#fff')}
+                          >
+                            <div style={{ fontWeight: 600, color: '#1e293b' }}>{p.nom} {p.prenom}</div>
+                            <div style={{ fontSize: '12px', color: '#64748b', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
+                              <Phone size={10} /> {p.telephone || 'Non renseigné'}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                   <div className="form-group">
                     <label className="form-label"><User size={13} /> Prénom</label>

@@ -52,8 +52,8 @@ class LiveQueueTodayView(APIView):
         queue_items = LiveQueue.objects.filter(
             medecin=medecin_target,
             jour=today,
-            appointment__statut__in=['PRESENT', 'EN_CONSULT']
-        ).select_related('appointment__patient', 'appointment__medecin').order_by('numero_passage')
+            appointment__statut__in=['EN_ATTENTE', 'PRESENT', 'EN_CONSULT']
+        ).select_related('appointment__patient', 'appointment__medecin').order_by('appointment__heure_rdv')
 
         serializer = LiveQueueReadSerializer(queue_items, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
@@ -307,10 +307,12 @@ class PlanningRendezVousView(APIView):
             return Response({"error": "Action non autorisée."}, status=status.HTTP_403_FORBIDDEN)
         
         medecin_employeur = request.user.secretaire_profile.medecin_employeur.user
+        today = timezone.now().date()
         appointments = Appointment.objects.filter(
             medecin=medecin_employeur,
-            statut__in=['EN_ATTENTE', 'PRESENT', 'EN_CONSULT']
-        ).select_related('patient').order_by('date_rdv', 'heure_rdv')
+            date_rdv=today,
+            statut__in=['EN_ATTENTE', 'PRESENT']
+        ).select_related('patient').order_by('heure_rdv')
         
         serializer = AppointmentReadSerializer(appointments, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
