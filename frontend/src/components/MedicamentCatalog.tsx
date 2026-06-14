@@ -1,5 +1,7 @@
+import { toast } from 'react-hot-toast';
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
+import ConfirmModal from './ConfirmModal';
 
 interface Medicament {
   id: number;
@@ -12,6 +14,7 @@ export default function MedicamentCatalog() {
   const [meds, setMeds] = useState<Medicament[]>([]);
   const [formData, setFormData] = useState({ nom: '', forme: '', dosage: '' });
   const [isLoading, setIsLoading] = useState(false);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
 
   useEffect(() => {
     fetchMeds();
@@ -59,7 +62,7 @@ export default function MedicamentCatalog() {
         fetchMeds();
       } else {
         const err = await res.json();
-        alert(err.detail || "Erreur de création du médicament.");
+        toast.error(err.detail || "Erreur de création du médicament.");
       }
     } catch (err) {
       console.error(err);
@@ -68,8 +71,14 @@ export default function MedicamentCatalog() {
     }
   };
 
-  const handleDelete = async (id: number) => {
-    if (!confirm('Voulez-vous vraiment retirer ce médicament de votre catalogue ?')) return;
+  const triggerDelete = (id: number) => {
+    setDeleteConfirmId(id);
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (deleteConfirmId === null) return;
+    const id = deleteConfirmId;
+    setDeleteConfirmId(null);
     try {
       const token = localStorage.getItem('clinix_access_token');
       if (!token) return;
@@ -117,7 +126,7 @@ export default function MedicamentCatalog() {
                       <td>{med.forme || '—'}</td>
                       <td>{med.dosage || '—'}</td>
                       <td className="text-right">
-                        <button className="btn btn-icon-only text-danger" onClick={() => handleDelete(med.id)}>
+                        <button className="btn btn-icon-only text-danger" onClick={() => triggerDelete(med.id)}>
                           <Trash2 size={16} />
                         </button>
                       </td>
@@ -175,6 +184,16 @@ export default function MedicamentCatalog() {
           </form>
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={deleteConfirmId !== null}
+        title="Retirer le médicament"
+        message="Voulez-vous vraiment retirer ce médicament de votre catalogue ?"
+        confirmText="Retirer"
+        onConfirm={handleDeleteConfirm}
+        onCancel={() => setDeleteConfirmId(null)}
+      />
     </div>
   );
 }
+

@@ -1,5 +1,6 @@
+import { toast } from 'react-hot-toast';
 import { useState, useEffect, useRef } from 'react';
-import { Plus, Trash2, Printer, X, PlusCircle, Check } from 'lucide-react';
+import { Plus, Trash2, Printer, X, PlusCircle, Check, Stethoscope, Activity } from 'lucide-react';
 
 interface Medicament {
   id: number;
@@ -28,6 +29,7 @@ interface PrescriptionTabProps {
   doctorCabinet: string;
   doctorSpecialty: string;
   doctorAddress: string;
+  doctorPhone?: string;
 }
 
 export default function PrescriptionTab({
@@ -37,7 +39,8 @@ export default function PrescriptionTab({
   doctorName,
   doctorCabinet,
   doctorSpecialty,
-  doctorAddress
+  doctorAddress,
+  doctorPhone
 }: PrescriptionTabProps) {
   const [ordonnances, setOrdonnances] = useState<Ordonnance[]>([]);
   const [catalog, setCatalog] = useState<Medicament[]>([]);
@@ -148,12 +151,12 @@ export default function PrescriptionTab({
         body: JSON.stringify({ items: prescriptionItems })
       });
       if (res.ok) {
-        alert('Ordonnance enregistrée avec succès !');
+        toast.error('Ordonnance enregistrée avec succès !');
         setPrescriptionItems([]);
         setShowAddForm(false);
         fetchPrescriptions();
       } else {
-        alert('Erreur lors de la sauvegarde.');
+        toast.error('Erreur lors de la sauvegarde.');
       }
     } catch (err) {
       console.error(err);
@@ -171,38 +174,74 @@ export default function PrescriptionTab({
     <div className="prescription-tab-wrapper">
       {/* Printable Paper Area (Hidden on screen via CSS) */}
       {selectedOrdonnance && (
-        <div id="printable-prescription-pad" className="printable-pad">
-          <div className="pad-header">
-            <div className="doc-meta">
-              <h3>Dr. {doctorName}</h3>
-              <p className="doc-specialty">{doctorSpecialty}</p>
-              <p className="doc-cabinet">{doctorCabinet}</p>
-              <p className="doc-addr">{doctorAddress}</p>
+        <div id="printable-prescription-pad" className="printable-pad print-watermark prescription-print-sheet">
+          {/* Header */}
+          <div className="print-header">
+            <div className="clinic-info">
+              <div className="clinic-title-row">
+                <Stethoscope size={36} className="clinic-icon" />
+                <span className="clinic-name">{doctorCabinet || "Cabinet Médical"}</span>
+              </div>
+              <div className="clinic-contact" style={{ marginTop: '8px' }}>
+                <p>📍 <span>{doctorAddress}</span></p>
+              </div>
             </div>
-            <div className="prescription-date">
-              Le : {new Date(selectedOrdonnance.date_prescription).toLocaleDateString('fr-FR')}
-            </div>
-          </div>
-          <div className="pad-divider"></div>
-          <div className="patient-demographics">
-            <p><strong>Patient :</strong> {patientName.toUpperCase()}</p>
-            <p><strong>Âge :</strong> {patientAge}</p>
-          </div>
-          <div className="rx-symbol">Rp / Ordonnance :</div>
-          <ol className="prescribed-medications-list">
-            {selectedOrdonnance.items.map((item, idx) => (
-              <li key={idx}>
-                <div className="med-line-desc">
-                  <strong>{item.medicament_nom}</strong>
-                  <span className="posology-dosage">{item.posologie}</span>
+
+            <div className="doctor-info">
+              <h2 className="doctor-name">Dr. {doctorName}</h2>
+              <p className="doctor-specialty">{doctorSpecialty}</p>
+              {doctorPhone && (
+                <div className="clinic-contact" style={{ marginTop: '8px', textAlign: 'right' }}>
+                  <p>📞 <span>{doctorPhone}</span></p>
                 </div>
-              </li>
-            ))}
-          </ol>
-          <div className="pad-footer">
-            <div className="signature-area">
-              <p>Signature et Cachet</p>
-              <div className="signature-box"></div>
+              )}
+            </div>
+          </div>
+
+          <div className="print-divider">
+             <div className="print-divider-line"></div>
+             <Activity className="print-divider-icon" size={24} />
+          </div>
+
+          {/* Patient Details */}
+          <div className="patient-details">
+            <p><strong>Nom & Prénom:</strong> <span>{patientName.toUpperCase()}</span></p>
+            <p><strong>Âge:</strong> <span>{patientAge}</span></p>
+          </div>
+
+          {/* Rx Body */}
+          <div className="prescription-body">
+            <div className="rx-symbol">R</div>
+            
+            <ol className="prescribed-medications-list">
+              {selectedOrdonnance.items.map((item, idx) => (
+                <li key={idx} className="prescription-item">
+                  <div className="med-header">
+                    <span className="med-name">{item.medicament_nom}</span>
+                  </div>
+                  <p className="med-posology">↳ {item.posologie}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+
+          {/* Footer */}
+          <div className="print-footer">
+            <div className="print-footer-top">
+              <div className="date-location">
+                <p>Fait à : ______________________</p>
+                <p style={{ marginTop: '8px' }}>Le : <strong>{new Date(selectedOrdonnance.date_prescription).toLocaleDateString('fr-FR')}</strong></p>
+              </div>
+              <div className="signature-section">
+                <p className="signature-title">Signature & Cachet</p>
+                <div className="signature-line"></div>
+              </div>
+            </div>
+
+            <div className="print-footer-bottom">
+              <div>
+                <p>Généré via <span className="brand-name">ClinFlow</span></p>
+              </div>
             </div>
           </div>
         </div>
@@ -382,3 +421,5 @@ export default function PrescriptionTab({
     </div>
   );
 }
+
+

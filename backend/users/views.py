@@ -3,8 +3,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.permissions import AllowAny
 from rest_framework.permissions import IsAuthenticated
-from .serializers import CustomTokenObtainPairSerializer, RegisterMedecinSerializer, RegisterSecretaireSerializer
+from .serializers import CustomTokenObtainPairSerializer, RegisterMedecinSerializer, RegisterSecretaireSerializer, ProfileUpdateSerializer
 from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework.parsers import MultiPartParser, FormParser
 from .models import Medecin, Secretaire
 class RegisterMedecinView(APIView):
     permission_classes = [AllowAny] # أي واحد يقدر يدخل لهاد الرابط باش يسجل حساب جديد
@@ -20,6 +21,31 @@ class RegisterMedecinView(APIView):
                 status=status.HTTP_201_CREATED
             )
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+class ProfileUpdateView(APIView):
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def get(self, request):
+        if hasattr(request.user, 'medecin_profile'):
+            serializer = ProfileUpdateSerializer(request.user.medecin_profile)
+            return Response(serializer.data)
+        return Response({"error": "Profile non trouvé"}, status=404)
+
+    def patch(self, request):
+        if not hasattr(request.user, 'medecin_profile'):
+            return Response({"error": "Seuls les médecins peuvent modifier leur cabinet"}, status=403)
+        
+        serializer = ProfileUpdateSerializer(
+            request.user.medecin_profile, 
+            data=request.data, 
+            partial=True,
+            context={'request': request}
+        )
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+        return Response(serializer.errors, status=400)
 
   #login
 class CustomTokenObtainPairView(TokenObtainPairView):

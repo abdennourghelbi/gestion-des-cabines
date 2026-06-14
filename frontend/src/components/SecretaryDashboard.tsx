@@ -1,3 +1,4 @@
+import { toast } from 'react-hot-toast';
 import React, { useState, useEffect } from 'react';
 import {
   Clock,
@@ -14,6 +15,7 @@ import {
   Phone,
   User
 } from 'lucide-react';
+import ConfirmModal from './ConfirmModal';
 import {
   getLiveQueue,
   getPlanning,
@@ -74,7 +76,9 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
     genre: 'M',
     date_rdv: new Date().toISOString().split('T')[0],
     heure_rdv: '09:00',
-    motif: 'Consultation standard'
+    motif: 'Consultation standard',
+    taille: '',
+    poids: ''
   });
 
   // Reschedule Modal State
@@ -102,6 +106,9 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
   // Filters for Transactions
   const [finSearchName, setFinSearchName] = useState('');
   const [finTimeFilter, setFinTimeFilter] = useState<'all' | 'today' | 'week' | 'month'>('all');
+
+  // Cancel confirm modal
+  const [cancelConfirmId, setCancelConfirmId] = useState<number | null>(null);
 
   // ==================== FETCH DATA FROM BACKEND ====================
   const fetchData = async () => {
@@ -162,12 +169,14 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
           prenom: bookForm.prenom,
           telephone: bookForm.telephone,
           date_naissance: bookForm.date_naissance,
-          genre: bookForm.genre
+          genre: bookForm.genre,
+          taille: bookForm.taille ? parseInt(bookForm.taille) : null,
+          poids: bookForm.poids ? parseFloat(bookForm.poids) : null
         }
       };
 
       await createRendezVous(payload, token);
-      alert('Rendez-vous enregistré avec succès !');
+      toast.error('Rendez-vous enregistré avec succès !');
       setShowBookModal(false);
 
       // Reset form
@@ -177,6 +186,8 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
         telephone: '',
         date_naissance: '1990-01-01',
         genre: 'M',
+        taille: '',
+        poids: '',
         date_rdv: new Date().toISOString().split('T')[0],
         heure_rdv: '09:00',
         motif: 'Consultation standard'
@@ -185,7 +196,7 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
       fetchData();
     } catch (error: any) {
       console.error("Booking error:", error);
-      alert(error.detail || error.message || "Erreur lors de la création du rendez-vous");
+      toast.error(error.detail || error.message || "Erreur lors de la création du rendez-vous");
     }
   };
 
@@ -206,23 +217,29 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
       fetchData();
     } catch (error) {
       console.error("Error updating queue status:", error);
-      alert("Erreur lors de la mise à jour du statut");
+      toast.error("Erreur lors de la mise à jour du statut");
     }
   };
 
-  const handleCancelRdv = async (id: number) => {
-    if (!window.confirm('Voulez-vous vraiment annuler ce rendez-vous ?')) return;
+  const handleCancelRdv = (id: number) => {
+    setCancelConfirmId(id);
+  };
+
+  const confirmCancelRdv = async () => {
+    if (cancelConfirmId === null) return;
+    const id = cancelConfirmId;
+    setCancelConfirmId(null);
 
     try {
       const token = localStorage.getItem('clinix_access_token');
       if (!token) return;
 
       await cancelRendezVous(id, token);
-      alert('Rendez-vous annulé avec succès !');
+      toast.error('Rendez-vous annulé avec succès !');
       fetchData();
     } catch (error) {
       console.error("Error cancelling appointment:", error);
-      alert("Erreur lors de l'annulation");
+      toast.error("Erreur lors de l'annulation");
     }
   };
 
@@ -248,11 +265,11 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
 
       await reportRendezVous(reportingRdv.id, payload, token);
       setReportingRdv(null);
-      alert('Rendez-vous reporté avec succès !');
+      toast.error('Rendez-vous reporté avec succès !');
       fetchData();
     } catch (error) {
       console.error("Error reporting appointment:", error);
-      alert("Erreur lors du report du rendez-vous");
+      toast.error("Erreur lors du report du rendez-vous");
     }
   };
 
@@ -272,12 +289,12 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
 
       const amt = payMontantVerse ? Number(payMontantVerse) : undefined;
       await payAppointment(selectedPayAppt.id, token, payPaymentMethod, amt);
-      alert('Paiement validé avec succès !');
+      toast.error('Paiement validé avec succès !');
       setSelectedPayAppt(null);
       fetchData(); // Refresh data to move it to transactions
     } catch (error) {
       console.error("Error paying appointment:", error);
-      alert("Erreur lors de la validation du paiement");
+      toast.error("Erreur lors de la validation du paiement");
     }
   };
 
@@ -311,7 +328,7 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
       fetchData(); // Sync up fully
     } catch (error) {
       console.error("Error reordering queue:", error);
-      alert("Erreur lors de la réorganisation du طابور");
+      toast.error("Erreur lors de la réorganisation du طابور");
       fetchData(); // Rollback to backend state
     }
   };
@@ -547,7 +564,15 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                                     <span className="status-tag warning">En Consultation</span>
                                   )}
                                   {item.etat_actuel === 'TERMINE' && (
-                                    <span className="status-tag success">Terminé</span>
+                                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                                      <span className="status-tag success">Terminé</span>
+                                      <button 
+                                        className="btn btn-success btn-sm"
+                                        onClick={() => handleOpenPayModal(item.rdv)}
+                                      >
+                                        Encaisser
+                                      </button>
+                                    </div>
                                   )}
                                 </div>
                               </div>
@@ -1060,6 +1085,32 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                   </div>
                 </div>
 
+                {/* --- New fields: Taille and Poids --- */}
+                <div className="form-row-2">
+                  <div className="form-group">
+                    <label className="form-label">Taille (cm)</label>
+                    <input
+                      type="number"
+                      className="form-input"
+                      value={bookForm.taille}
+                      onChange={e => setBookForm(prev => ({ ...prev, taille: e.target.value }))}
+                      placeholder="Ex: 175"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Poids (kg)</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      className="form-input"
+                      value={bookForm.poids}
+                      onChange={e => setBookForm(prev => ({ ...prev, poids: e.target.value }))}
+                      placeholder="Ex: 70.5"
+                    />
+                  </div>
+                </div>
+                {/* -------------------------------------- */}
+
                 <div className="form-group">
                   <label className="form-label"><Phone size={13} /> Numéro de Téléphone</label>
                   <input
@@ -1235,8 +1286,8 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
               </p>
 
               <div style={{ background: 'var(--bg-secondary)', padding: '15px', borderRadius: '8px', marginBottom: '20px' }}>
-                <div style={{ marginBottom: '8px' }}>Patient: <strong>{selectedPayAppt.patient}</strong></div>
-                <div style={{ marginBottom: '8px' }}>Médecin: <strong>{selectedPayAppt.doctor}</strong></div>
+                <div style={{ marginBottom: '8px' }}>Patient: <strong>{typeof selectedPayAppt.patient === 'string' ? selectedPayAppt.patient : `${selectedPayAppt.patient?.nom?.toUpperCase()} ${selectedPayAppt.patient?.prenom}`}</strong></div>
+                <div style={{ marginBottom: '8px' }}>Médecin: <strong>{selectedPayAppt.doctor || 'Médecin du cabinet'}</strong></div>
                 <div style={{ marginBottom: '8px' }}>Motif: <strong>{selectedPayAppt.motif}</strong></div>
                 <div>Tarif fixé par le Médecin: <strong className="text-success">{selectedPayAppt.montant_total || selectedPayAppt.prix} DA</strong></div>
               </div>
@@ -1275,6 +1326,14 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
             </div>
           </div>
         )}
+        <ConfirmModal
+          isOpen={cancelConfirmId !== null}
+          title="Annuler le rendez-vous"
+          message="Voulez-vous vraiment annuler ce rendez-vous ?"
+          confirmText="Annuler le RDV"
+          onConfirm={confirmCancelRdv}
+          onCancel={() => setCancelConfirmId(null)}
+        />
       </main>
     </div>
   );

@@ -14,13 +14,15 @@ import {
   Calendar,
   User,
   Filter,
-  Activity
+  Activity,
+  Building2
 } from 'lucide-react';
 import { addSecretaire } from '../api/auth';
 import { getLiveQueue, updateQueueStatus, terminateAppointment, getCalendarData, getPatientsList, getPatientDetail } from '../api/appointments';
 import type { UserProfile, LiveQueueItem, Appointment, Medicament } from '../types';
 import MedicamentCatalog from './MedicamentCatalog';
 import PrescriptionTab from './PrescriptionTab';
+import CabinetProfile from './CabinetProfile';
 import FinanceView from './FinanceView';
 import ActivityLogView from './ActivityLogView';
 import './Dashboard.css';
@@ -36,12 +38,15 @@ interface DashboardProps {
     adresse_cabinet: string;
     tarif_consultation: string;
     role?: string;
+    telephone?: string;
+    photo_profile?: string;
   };
   onLogout: () => void;
 }
 
 export default function Dashboard({ user, onLogout }: DashboardProps) {
-  const [activeTab, setActiveTab] = useState<'queue' | 'patients' | 'finance' | 'calendar' | 'medicaments'>('queue');
+  const [activeTab, setActiveTab] = useState<'queue' | 'patients' | 'finance' | 'calendar' | 'medicaments' | 'audit' | 'cabinet'>('queue');
+  const [currentUser, setCurrentUser] = useState(user);
 
   
   // LIVE QUEUE STATE
@@ -263,15 +268,33 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
               <span>Traçabilité & Audit</span>
             </button>
           )}
+
+          {user.role !== 'SECRETAIRE' && (
+            <button 
+              className={`nav-item ${activeTab === 'cabinet' ? 'active' : ''}`}
+              onClick={() => setActiveTab('cabinet')}
+            >
+              <Building2 size={18} />
+              <span>Mon Cabinet</span>
+            </button>
+          )}
         </nav>
 
         <div className="sidebar-footer">
           <div className="user-profile-summary">
-            <div className="user-avatar">
-              {user.last_name[0]}{user.first_name[0]}
+            <div className="user-avatar" style={{ overflow: 'hidden' }}>
+              {currentUser.photo_profile ? (
+                <img 
+                  src={currentUser.photo_profile.startsWith('http') ? currentUser.photo_profile : `http://localhost:8000${currentUser.photo_profile}`} 
+                  alt="Avatar" 
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} 
+                />
+              ) : (
+                <>{currentUser.last_name[0]}{currentUser.first_name[0]}</>
+              )}
             </div>
             <div className="user-info">
-              <div className="user-name">Dr. {user.last_name}</div>
+              <div className="user-name">Dr. {currentUser.last_name}</div>
               <div className="user-role">Administrateur</div>
             </div>
           </div>
@@ -287,8 +310,8 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
         {/* Top Navbar */}
         <header className="main-header">
           <div className="header-title-section">
-            <h1>{user.nom_cabinet}</h1>
-            <p className="header-subtitle">{user.adresse_cabinet} &bull; Cabinet {user.specialite === 'DENTISTE' ? 'Chirurgie Dentaire' : user.specialite}</p>
+            <h1>{currentUser.nom_cabinet}</h1>
+            <p className="header-subtitle">{currentUser.adresse_cabinet} &bull; Cabinet {currentUser.specialite === 'DENTISTE' ? 'Chirurgie Dentaire' : currentUser.specialite}</p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
             <div className="local-network-status">
@@ -539,10 +562,11 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
                             patientId={patientDetail.info.id || selectedPatientId!}
                             patientName={`${patientDetail.info.nom} ${patientDetail.info.prenom}`}
                             patientAge={patientDetail.info.date_naissance ? (new Date().getFullYear() - new Date(patientDetail.info.date_naissance).getFullYear()).toString() + ' ans' : 'N/A'}
-                            doctorName={`${user.first_name} ${user.last_name}`}
-                            doctorCabinet={user.nom_cabinet}
-                            doctorSpecialty={user.specialite === 'DENTISTE' ? 'Chirurgien Dentiste' : user.specialite}
-                            doctorAddress={user.adresse_cabinet}
+                            doctorName={`${currentUser.first_name} ${currentUser.last_name}`}
+                            doctorCabinet={currentUser.nom_cabinet}
+                            doctorSpecialty={currentUser.specialite === 'DENTISTE' ? 'Chirurgien Dentiste' : currentUser.specialite}
+                            doctorAddress={currentUser.adresse_cabinet}
+                            doctorPhone={currentUser.telephone}
                           />
                         )}
                       </div>
@@ -653,8 +677,8 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
           {activeTab === 'finance' && (
             <FinanceView
               userRole={user.role || ''}
-              clinicName={user.nom_cabinet || 'Cabinet Médical'}
-              doctorName={`Dr. ${user.last_name} ${user.first_name}`}
+              clinicName={currentUser.nom_cabinet || 'Cabinet Médical'}
+              doctorName={`Dr. ${currentUser.last_name} ${currentUser.first_name}`}
             />
           )}
 
@@ -666,6 +690,10 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
           {/* TAB 6: AUDIT & TRAÇABILITÉ */}
           {activeTab === 'audit' && (
             <ActivityLogView />
+          )}
+
+          {activeTab === 'cabinet' && (
+            <CabinetProfile user={currentUser} onUpdate={setCurrentUser} />
           )}
 
         </div>

@@ -1,3 +1,4 @@
+import { toast } from 'react-hot-toast';
 import { useState, useEffect } from 'react';
 import { 
   DollarSign, 
@@ -5,8 +6,7 @@ import {
   TrendingDown, 
   AlertCircle, 
   Plus, 
-  X, 
-  Calendar 
+  X 
 } from 'lucide-react';
 import { 
   BarChart, 
@@ -100,7 +100,7 @@ export default function FinanceDashboard({ userRole }: { userRole: string }) {
       setDepenseForm({ titre: '', categorie: 'PROTHESISTE', montant: '' });
       fetchData();
     } catch (err) {
-      alert("Erreur lors de l'ajout de la dépense.");
+      toast.error("Erreur lors de l'ajout de la dépense.");
     }
   };
 
@@ -229,7 +229,7 @@ export default function FinanceDashboard({ userRole }: { userRole: string }) {
                     paddingAngle={5}
                     dataKey="value"
                   >
-                    {(data.pie_chart_data.length > 0 ? data.pie_chart_data : [{name: 'Aucun', value: 1}]).map((entry, index) => (
+                    {(data.pie_chart_data.length > 0 ? data.pie_chart_data : [{name: 'Aucun', value: 1}]).map((_, index) => (
                       <Cell key={`cell-${index}`} fill={data.pie_chart_data.length > 0 ? COLORS[index % COLORS.length] : '#ecf0f1'} />
                     ))}
                   </Pie>
@@ -451,3 +451,5 @@ export default function FinanceDashboard({ userRole }: { userRole: string }) {
 
   return null;
 }
+
+

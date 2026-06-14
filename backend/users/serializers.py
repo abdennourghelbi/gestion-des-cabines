@@ -5,6 +5,38 @@ from .models import Medecin, Secretaire
 
 User = get_user_model()
 
+class ProfileUpdateSerializer(serializers.ModelSerializer):
+    first_name = serializers.CharField(source='user.first_name', required=False)
+    last_name = serializers.CharField(source='user.last_name', required=False)
+    email = serializers.EmailField(source='user.email', required=False)
+    telephone = serializers.CharField(source='user.telephone', required=False)
+
+    class Meta:
+        model = Medecin
+        fields = [
+            'first_name', 'last_name', 'email', 'telephone',
+            'specialite', 'nom_cabinet', 'adresse_cabinet', 'tarif_consultation', 'photo_profile'
+        ]
+
+    def update(self, instance, validated_data):
+        user_data = validated_data.pop('user', {})
+        user = instance.user
+
+        if 'first_name' in user_data:
+            user.first_name = user_data['first_name']
+        if 'last_name' in user_data:
+            user.last_name = user_data['last_name']
+        if 'email' in user_data:
+            user.email = user_data['email']
+        if 'telephone' in user_data:
+            user.telephone = user_data['telephone']
+        user.save()
+
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        instance.save()
+        return instance
+
 class RegisterMedecinSerializer(serializers.ModelSerializer):
     # نزيدو الحقول تاع العيادة لي جايين في جدول Medecin باش الطبيب يدخلهم كامل خطرة وحدة في الـ Form
     specialite = serializers.CharField(write_only=True)

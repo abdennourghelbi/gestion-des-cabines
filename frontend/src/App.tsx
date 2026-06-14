@@ -3,11 +3,12 @@ import Signup from './components/Signup';
 import Login from './components/Login';
 import Dashboard from './components/Dashboard';
 import SecretaryDashboard from './components/SecretaryDashboard';
+import { Toaster } from 'react-hot-toast';
 
 type ViewState = 'signup' | 'login' | 'dashboard';
 
 function App() {
-  const [view, setView] = useState<ViewState>('signup');
+  const [view, setView] = useState<ViewState>('login');
   const [user, setUser] = useState<any>(null);
 
   // Check if a session already exists in localStorage on startup
@@ -46,6 +47,7 @@ function App() {
 
   return (
     <>
+      <Toaster position="top-right" />
       {view === 'signup' && (
         <Signup 
           onSuccess={handleSignupSuccess} 

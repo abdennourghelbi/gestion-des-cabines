@@ -12,6 +12,8 @@ class Patient(models.Model):
     genre = models.CharField(max_length=10, choices=GENRE_CHOICES)
     telephone = models.CharField(max_length=20, db_index=True)
     antecedents = models.TextField(blank=True)
+    taille = models.IntegerField(null=True, blank=True, help_text="Taille en cm")
+    poids = models.FloatField(null=True, blank=True, help_text="Poids en kg")
     date_creation = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

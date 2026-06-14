@@ -224,7 +224,19 @@ h1, h2, h3, h4, h5, h6 {
 @media print {
   @page {
     size: A4 portrait;
-    margin: 20mm;
+    margin: 0mm;
+  }
+
+  html, body {
+    width: 210mm;
+    height: 297mm;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: flex !important;
+    justify-content: center !important;
+    align-items: center !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
   body * {
@@ -235,104 +247,256 @@ h1, h2, h3, h4, h5, h6 {
     visibility: visible;
   }
 
-  #printable-prescription-pad {
-    display: block !important;
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
+  .prescription-print-sheet {
+    width: 210mm;
+    height: 297mm;
+    box-sizing: border-box;
+    margin: 0 auto !important;
+    padding: 20mm !important;
+    position: relative;
+    page-break-inside: avoid;
+    display: flex !important;
+    flex-direction: column;
+    justify-content: space-between;
+    background: #fff;
     color: #000;
-    font-family: 'Times New Roman', serif;
-    line-height: 1.5;
+    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   }
 
-  .pad-header {
+  .print-watermark {
+    background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" opacity="0.03" fill="%231e3a8a"><path d="M50 10 C30 10 15 30 15 55 C15 75 35 90 50 90 C65 90 85 75 85 55 C85 30 70 10 50 10 Z M50 25 C60 25 70 35 70 50 C70 65 60 75 50 75 C40 75 30 65 30 50 C30 35 40 25 50 25 Z"/></svg>');
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 70%;
+  }
+
+  /* Header */
+  .print-header {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    margin-bottom: 20px;
+    padding-bottom: 24px;
+    border-bottom: 1px solid #e2e8f0;
   }
 
-  .doc-meta h3 {
-    margin: 0 0 5px 0;
-    font-size: 20px;
-    font-weight: bold;
+  .clinic-info {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .clinic-title-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .clinic-icon {
+    color: #1e3a8a;
+  }
+
+  .clinic-name {
+    font-size: 24px;
+    font-weight: 900;
+    letter-spacing: -0.025em;
+    color: #1e3a8a;
+    margin: 0;
+  }
+
+  .clinic-subtitle {
+    font-size: 14px;
+    font-weight: 500;
+    color: #475569;
     text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin: 0;
   }
 
-  .doc-meta p {
+  .clinic-contact {
+    font-size: 12px;
+    color: #000;
+    margin-top: 4px;
+  }
+  
+  .clinic-contact p {
     margin: 2px 0;
+  }
+
+  .doctor-info {
+    text-align: right;
+  }
+
+  .doctor-name {
+    font-size: 20px;
+    font-weight: 700;
+    color: #000;
+    margin: 0 0 4px 0;
+  }
+
+  .doctor-specialty {
     font-size: 14px;
-    color: #333;
+    font-weight: 600;
+    color: #1e3a8a;
+    margin: 0;
   }
 
-  .prescription-date {
+  /* Divider */
+  .print-divider {
+    position: relative;
+    width: 100%;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 8px 0;
+  }
+
+  .print-divider-line {
+    width: 100%;
+    height: 2px;
+    background: linear-gradient(to right, transparent, #94a3b8, transparent);
+  }
+
+  .print-divider-icon {
+    position: absolute;
+    color: #1e3a8a;
+    background: #fff;
+    padding: 0 8px;
+    width: 48px;
+    height: 32px;
+  }
+
+  /* Patient Details */
+  .patient-details {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    background-color: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    padding: 20px;
+    margin: 16px 0;
     font-size: 14px;
-    font-style: italic;
+    color: #000;
   }
 
-  .pad-divider {
-    border-bottom: 2px solid #000;
-    margin-bottom: 20px;
+  .patient-details p {
+    margin: 0;
   }
 
-  .patient-demographics {
-    text-align: center;
-    margin-bottom: 30px;
-    font-size: 16px;
+  .patient-details strong {
+    color: #000;
   }
 
-  .patient-demographics p {
-    margin: 5px 0;
+  /* Rx Body */
+  .prescription-body {
+    flex-grow: 1;
+    margin-top: 32px;
   }
 
   .rx-symbol {
-    font-size: 24px;
-    font-weight: bold;
-    margin-bottom: 20px;
+    font-size: 36px;
+    font-family: serif;
+    font-weight: 700;
+    color: #1e3a8a;
     font-style: italic;
+    letter-spacing: 0.05em;
+    margin-bottom: 24px;
   }
 
   .prescribed-medications-list {
     list-style-type: decimal;
-    padding-left: 40px;
-    margin-bottom: 50px;
+    margin-left: 24px;
+    padding-left: 8px;
+    color: #000;
   }
 
-  .prescribed-medications-list li {
-    margin-bottom: 15px;
+  .prescription-item {
+    margin-bottom: 24px;
+  }
+
+  .med-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+
+  .med-name {
+    font-weight: 700;
+    color: #000;
     font-size: 16px;
   }
 
-  .med-line-desc strong {
-    font-size: 18px;
-    display: block;
+  .med-posology {
+    font-size: 14px;
+    color: #000;
+    font-style: italic;
+    margin: 4px 0 0 0;
   }
 
-  .posology-dosage {
-    display: block;
-    margin-top: 5px;
-    padding-left: 10px;
+  /* Footer */
+  .print-footer {
+    width: 100%;
   }
 
-  .pad-footer {
+  .print-footer-top {
     display: flex;
-    justify-content: flex-end;
-    margin-top: 50px;
+    justify-content: space-between;
+    align-items: flex-end;
+    border-top: 1px solid #cbd5e1;
+    padding-top: 32px;
+    margin-bottom: 24px;
   }
 
-  .signature-area {
+  .date-location {
+    font-size: 14px;
+    color: #000;
+  }
+
+  .date-location p {
+    margin: 0;
+  }
+
+  .signature-section {
     text-align: center;
-    width: 200px;
+    padding-right: 24px;
+    padding-bottom: 48px;
   }
 
-  .signature-area p {
-    font-weight: bold;
-    margin-bottom: 50px;
+  .signature-title {
+    font-size: 12px;
+    text-transform: uppercase;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: #475569;
+    margin: 0 0 4px 0;
   }
 
-  .signature-box {
-    border-bottom: 1px dotted #000;
-    height: 40px;
+  .signature-line {
+    width: 160px;
+    height: 4px;
+    background-color: #cbd5e1;
+    border-radius: 2px;
+    margin: 0 auto;
+  }
+
+  .print-footer-bottom {
+    border-top: 4px solid #1e3a8a;
+    padding-top: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 10px;
+    color: #000;
+    font-weight: 500;
+  }
+
+  .print-footer-bottom p {
+    margin: 0;
+  }
+
+  .brand-name {
+    color: #1e3a8a;
+    font-weight: 700;
   }
 }

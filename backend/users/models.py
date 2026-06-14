@@ -57,6 +57,7 @@ class Medecin(models.Model):
         ORL = 'ORL', 'Oto-rhino-laryngologie (ORL)'
         DENTISTE = 'DENTISTE', 'Chirurgie Dentaire'
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='medecin_profile')
+    photo_profile = models.ImageField(upload_to='profiles/', null=True, blank=True)
     specialite = models.CharField(max_length=100)       
     nom_cabinet = models.CharField(max_length=150)     
     adresse_cabinet = models.CharField(max_length=255) 

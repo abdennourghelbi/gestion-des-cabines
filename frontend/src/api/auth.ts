@@ -66,3 +66,34 @@ export const addSecretaire = async (secretaireData: Record<string, string>, toke
 
   return response.json();
 };
+
+export const updateProfile = async (profileData: Record<string, any> | FormData, token: string) => {
+  const isFormData = profileData instanceof FormData;
+  
+  const headers: Record<string, string> = {
+    'Accept': 'application/json',
+    'Authorization': `Bearer ${token}`
+  };
+  
+  // Only set Content-Type for JSON. Fetch automatically sets it for FormData (with boundaries).
+  if (!isFormData) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  const response = await fetch(`${API_BASE_URL}/users/profile/`, {
+    method: 'PATCH',
+    headers,
+    body: isFormData ? profileData as FormData : JSON.stringify(profileData),
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => null);
+    if (errorData) {
+      console.error("Backend Error:", errorData);
+      throw errorData; 
+    }
+    throw new Error('Erreur lors de la mise à jour du profil');
+  }
+
+  return response.json();
+};

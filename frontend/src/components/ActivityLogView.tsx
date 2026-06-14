@@ -8,8 +8,6 @@ import {
   PlusCircle,
   XCircle,
   Calendar,
-  DollarSign,
-  TrendingUp,
   RefreshCw,
   Clock,
   UserCheck,
@@ -45,6 +43,8 @@ export default function ActivityLogView() {
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
   const [filterAction, setFilterAction] = useState<string>('ALL');
+  const [filterDate, setFilterDate] = useState<string>('');
+  const [filterMonth, setFilterMonth] = useState<string>('');
 
   const fetchData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -73,10 +73,12 @@ export default function ActivityLogView() {
   // Filter & Search logic
   const filteredLogs = logs.filter(log => {
     const matchesAction = filterAction === 'ALL' || log.action_type === filterAction;
+    const matchesDate = filterDate ? log.created_at.startsWith(filterDate) : true;
+    const matchesMonth = filterMonth ? log.created_at.startsWith(filterMonth) : true;
     const matchesSearch = log.description.toLowerCase().includes(search.toLowerCase()) ||
                           log.user.toLowerCase().includes(search.toLowerCase()) ||
                           log.target_model.toLowerCase().includes(search.toLowerCase());
-    return matchesAction && matchesSearch;
+    return matchesAction && matchesDate && matchesMonth && matchesSearch;
   });
 
   const getActionIcon = (action: string) => {
@@ -212,7 +214,6 @@ export default function ActivityLogView() {
             <Clock size={16} /> Journal d'activité (Historique)
           </h3>
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-            {/* Search Input */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#f8fafc', border: '1.5px solid #e2e8f0', borderRadius: '10px', padding: '8px 14px', width: '240px' }}>
               <Search size={16} color="#94a3b8" />
               <input
@@ -222,6 +223,38 @@ export default function ActivityLogView() {
                 placeholder="Rechercher une action, secrétaire..."
                 style={{ border: 'none', background: 'transparent', outline: 'none', fontSize: 13, color: '#0f172a', width: '100%' }}
               />
+            </div>
+
+            {/* Month Filter */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#f8fafc', border: '1.5px solid #e2e8f0', borderRadius: '10px', padding: '8px 14px' }}>
+              <Calendar size={14} color="#94a3b8" />
+              <input
+                type="month"
+                value={filterMonth}
+                onChange={e => { setFilterMonth(e.target.value); setFilterDate(''); }}
+                style={{ border: 'none', background: 'transparent', outline: 'none', fontSize: 13, fontWeight: 600, color: '#475569', cursor: 'pointer' }}
+              />
+              {filterMonth && (
+                <button onClick={() => setFilterMonth('')} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#ef4444', display: 'flex', padding: 0 }}>
+                  <XCircle size={14} />
+                </button>
+              )}
+            </div>
+
+            {/* Date Filter */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#f8fafc', border: '1.5px solid #e2e8f0', borderRadius: '10px', padding: '8px 14px' }}>
+              <Calendar size={14} color="#94a3b8" />
+              <input
+                type="date"
+                value={filterDate}
+                onChange={e => { setFilterDate(e.target.value); setFilterMonth(''); }}
+                style={{ border: 'none', background: 'transparent', outline: 'none', fontSize: 13, fontWeight: 600, color: '#475569', cursor: 'pointer' }}
+              />
+              {filterDate && (
+                <button onClick={() => setFilterDate('')} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#ef4444', display: 'flex', padding: 0 }}>
+                  <XCircle size={14} />
+                </button>
+              )}
             </div>
 
             {/* Action Filter */}

@@ -5,7 +5,7 @@ from .models import Appointment, LiveQueue, Patient, Medicament, Ordonnance, Pre
 class PatientMinimalSerializer(serializers.ModelSerializer):
     class Meta:
         model = Patient
-        fields = ['id', 'nom', 'prenom', 'date_naissance', 'genre', 'telephone']
+        fields = ['id', 'nom', 'prenom', 'date_naissance', 'genre', 'telephone', 'taille', 'poids']
         extra_kwargs = {
             'nom': {'validators': []},
             'prenom': {'validators': []},
@@ -86,7 +86,7 @@ class AppointmentReadSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Appointment
-        fields = ['id', 'patient', 'date_rdv', 'heure_rdv', 'motif', 'statut', 'montant_total']
+        fields = ['id', 'patient', 'date_rdv', 'heure_rdv', 'motif', 'statut', 'montant_total', 'montant_paye', 'reste_a_payer']
 
 
 class LiveQueueReadSerializer(serializers.ModelSerializer):

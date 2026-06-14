@@ -1,3 +1,4 @@
+import { toast } from 'react-hot-toast';
 import { useState, useEffect, useCallback } from 'react';
 import {
   DollarSign,
@@ -168,7 +169,7 @@ const SectionHeader = ({ icon, title, action }: { icon: React.ReactNode; title: 
 /* ════════════════════════════════════════════════════════
    MAIN COMPONENT
 ════════════════════════════════════════════════════════ */
-export default function FinanceView({ userRole, clinicName = 'Cabinet Médical', doctorName = '' }: { userRole: string; clinicName?: string; doctorName?: string }) {
+export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet Médical', doctorName = '' }: { userRole: string; clinicName?: string; doctorName?: string }) {
   const [data, setData] = useState<FinanceData | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -252,7 +253,7 @@ export default function FinanceView({ userRole, clinicName = 'Cabinet Médical',
       setDepenseForm({ titre: '', categorie: 'PROTHESISTE', montant: '' });
       fetchData(true);
     } catch {
-      alert("Erreur lors de l'ajout de la dépense.");
+      toast.error("Erreur lors de l'ajout de la dépense.");
     }
   };
 
@@ -909,3 +910,5 @@ export default function FinanceView({ userRole, clinicName = 'Cabinet Médical',
     </div>
   );
 }
+
+

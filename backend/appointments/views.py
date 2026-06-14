@@ -52,7 +52,7 @@ class LiveQueueTodayView(APIView):
         queue_items = LiveQueue.objects.filter(
             medecin=medecin_target,
             jour=today,
-            appointment__statut__in=['EN_ATTENTE', 'PRESENT', 'EN_CONSULT']
+            appointment__statut__in=['EN_ATTENTE', 'PRESENT', 'EN_CONSULT', 'PENDING_PAYMENT']
         ).select_related('appointment__patient', 'appointment__medecin').order_by('appointment__heure_rdv')
 
         serializer = LiveQueueReadSerializer(queue_items, many=True)
@@ -154,9 +154,10 @@ class TerminateAppointmentView(APIView):
                 rdv.montant_total = prix_consultation
                 rdv.save()
                 
-                # 2. حذفه من الطابور الحي ليومنا هذا لأنه أكمل الفحص
+                # 2. تغيير حالة المريض في الطابور إلى منتهي
                 if hasattr(rdv, 'queue_entry'):
-                    rdv.queue_entry.delete()
+                    rdv.queue_entry.etat_actuel = 'TERMINE'
+                    rdv.queue_entry.save()
 
             return Response({
                 "message": "Consultation terminée. En attente de paiement chez la secrétaire.",
@@ -407,6 +408,25 @@ class PatientDetailView(APIView):
             "rdvs": rdvs,
             "documents": []
         }, status=status.HTTP_200_OK)
+
+    def patch(self, request, pk):
+        if request.user.role not in ['MEDECIN', 'SECRETAIRE']:
+            return Response({"error": "Non autorisé."}, status=status.HTTP_403_FORBIDDEN)
+            
+        try:
+            patient = Patient.objects.get(pk=pk)
+        except Patient.DoesNotExist:
+            return Response({"error": "Patient introuvable"}, status=status.HTTP_404_NOT_FOUND)
+
+        fields_to_update = ['nom', 'prenom', 'date_naissance', 'genre', 'telephone', 'poids', 'taille', 'antecedents']
+        for field in fields_to_update:
+            if field in request.data:
+                val = request.data[field]
+                if val == "": val = None
+                setattr(patient, field, val)
+                
+        patient.save()
+        return Response({"message": "Informations du patient mises à jour avec succès"}, status=status.HTTP_200_OK)
 
 
 # === 12. بيانات التقويم والمواعيد المجدولة ===
