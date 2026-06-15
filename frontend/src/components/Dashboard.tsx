@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { 
   Users, 
   DollarSign, 
@@ -15,21 +15,35 @@ import {
   User,
   Filter,
   Activity,
-  Building2
+  Building2,
+  Plus,
+  Edit2
 } from 'lucide-react';
 import { addSecretaire } from '../api/auth';
-import { getLiveQueue, updateQueueStatus, terminateAppointment, getCalendarData, getPatientsList, getPatientDetail } from '../api/appointments';
-import type { UserProfile, LiveQueueItem, Appointment, Medicament } from '../types';
-import MedicamentCatalog from './MedicamentCatalog';
-import PrescriptionTab from './PrescriptionTab';
-import CabinetProfile from './CabinetProfile';
-import FinanceView from './FinanceView';
-import ActivityLogView from './ActivityLogView';
+import { 
+  getLiveQueue, 
+  updateQueueStatus, 
+  terminateAppointment, 
+  getCalendarData, 
+  getPatientsList, 
+  getPatientDetail,
+  getConsultations,
+  createConsultation,
+  updateConsultation
+} from '../api/appointments';
+import type { UserProfile, LiveQueueItem, Appointment, Medicament, Patient, CalendarData, FinanceData } from '../types';
+const MedicamentCatalog = lazy(() => import('./MedicamentCatalog'));
+const PrescriptionTab = lazy(() => import('./PrescriptionTab'));
+const CabinetProfile = lazy(() => import('./CabinetProfile'));
+const FinanceView = lazy(() => import('./FinanceView'));
+const ActivityLogView = lazy(() => import('./ActivityLogView'));
+import toast from 'react-hot-toast';
 import './Dashboard.css';
 import './CalendarView.css';
 
 interface DashboardProps {
   user: {
+    id: number;
     email: string;
     first_name: string;
     last_name: string;
@@ -51,7 +65,7 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
   
   // LIVE QUEUE STATE
   // LIVE QUEUE STATE (Connected to backend)
-  const [queueList, setQueueList] = useState<any[]>([]);
+  const [queueList, setQueueList] = useState<LiveQueueItem[]>([]);
   
   // Termination state
   const [terminatingQueueId, setTerminatingQueueId] = useState<number | null>(null);
@@ -61,11 +75,8 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
 
   // CALENDAR STATE
   const [currentDate, setCurrentDate] = useState(new Date());
-  const [calendarData, setCalendarData] = useState<{
-    stats: { today_count: number, month_count: number },
-    appointments: any[]
-  }>({ stats: { today_count: 0, month_count: 0 }, appointments: [] });
-  const [selectedDayRdv, setSelectedDayRdv] = useState<{date: string, appointments: any[]} | null>(null);
+  const [calendarData, setCalendarData] = useState<CalendarData>({ stats: { today_count: 0, month_count: 0 }, appointments: [] });
+  const [selectedDayRdv, setSelectedDayRdv] = useState<{date: string, appointments: Appointment[]} | null>(null);
 
 
   const fetchDoctorQueue = async () => {
@@ -88,18 +99,41 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
 
   // PATIENTS REGISTER STATE
   const [searchTerm, setSearchTerm] = useState('');
-  const [patientsList, setPatientsList] = useState<any[]>([]);
+  const [patientsList, setPatientsList] = useState<Patient[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState<number | null>(null);
   const [patientDetail, setPatientDetail] = useState<any | null>(null);
   const [patientActiveTab, setPatientActiveTab] = useState<'infos' | 'consultations' | 'rdvs' | 'documents'>('infos');
 
-  // Load Patients list
+  // Date filters for patients
+  const [patientDateFilter, setPatientDateFilter] = useState<'all' | 'today' | 'month' | 'year' | 'custom'>('all');
+  const [patientStartDate, setPatientStartDate] = useState(new Date().toISOString().split('T')[0]);
+  const [patientEndDate, setPatientEndDate] = useState(new Date().toISOString().split('T')[0]);
+
+  // Pagination states
+  const [patientPage, setPatientPage] = useState(1);
+  const [patientTotalPages, setPatientTotalPages] = useState(1);
+  const [patientTotalCount, setPatientTotalCount] = useState(0);
+
+  // Load patient list
   const fetchPatientsList = async () => {
     try {
       const token = localStorage.getItem('clinix_access_token');
       if (!token) return;
-      const data = await getPatientsList(token);
-      setPatientsList(data);
+      
+      const filterParam = patientDateFilter === 'all' ? undefined : patientDateFilter;
+      const startParam = patientDateFilter === 'custom' ? patientStartDate : undefined;
+      const endParam = patientDateFilter === 'custom' ? patientEndDate : undefined;
+
+      const data = await getPatientsList(token, filterParam, startParam, endParam, patientPage);
+      if (data && data.results) {
+        setPatientsList(data.results);
+        setPatientTotalPages(Math.ceil(data.count / 20));
+        setPatientTotalCount(data.count);
+      } else {
+        setPatientsList(data || []);
+        setPatientTotalPages(1);
+        setPatientTotalCount(data?.length || 0);
+      }
     } catch (error) {
       console.error("Error fetching patients list:", error);
     }
@@ -119,7 +153,7 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
 
   React.useEffect(() => {
     fetchPatientsList();
-  }, []);
+  }, [patientDateFilter, patientStartDate, patientEndDate, patientPage]);
 
   React.useEffect(() => {
     if (selectedPatientId) {
@@ -151,6 +185,69 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
     setSecFormData(prev => ({ ...prev, [name]: value }));
   };
 
+  // --- Consultations State & Logic ---
+  const [patientConsultations, setPatientConsultations] = useState<any[]>([]);
+  const [showConsultationModal, setShowConsultationModal] = useState(false);
+  const [editingConsultationId, setEditingConsultationId] = useState<number | null>(null);
+  const [isSubmittingConsultation, setIsSubmittingConsultation] = useState(false);
+  const [consultationForm, setConsultationForm] = useState({
+    date_consultation: new Date().toISOString().split('T')[0],
+    observation: ''
+  });
+
+  const fetchConsultations = async (patientId: number) => {
+    try {
+      const token = localStorage.getItem('clinix_access_token');
+      if (!token) return;
+      const data = await getConsultations(patientId, token);
+      setPatientConsultations(data);
+    } catch (error) {
+      console.error("Error fetching consultations:", error);
+    }
+  };
+
+  React.useEffect(() => {
+    if (selectedPatientId && patientActiveTab === 'consultations') {
+      fetchConsultations(selectedPatientId);
+    }
+  }, [patientActiveTab, selectedPatientId]);
+
+  const handleConsultationSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedPatientId) return;
+    setIsSubmittingConsultation(true);
+    try {
+      const token = localStorage.getItem('clinix_access_token');
+      if (!token) throw new Error("Non authentifié");
+
+      if (editingConsultationId) {
+        await updateConsultation(editingConsultationId, token, consultationForm.observation, consultationForm.date_consultation);
+        toast.success("Consultation modifiée avec succès.");
+      } else {
+        await createConsultation(selectedPatientId, token, consultationForm.observation, consultationForm.date_consultation);
+        toast.success("Consultation ajoutée avec succès.");
+      }
+      setShowConsultationModal(false);
+      setEditingConsultationId(null);
+      setConsultationForm({ date_consultation: new Date().toISOString().split('T')[0], observation: '' });
+      fetchConsultations(selectedPatientId);
+    } catch (error: any) {
+      toast.error(error.message || "Erreur lors de l'enregistrement de la consultation");
+    } finally {
+      setIsSubmittingConsultation(false);
+    }
+  };
+
+  const openEditConsultation = (c: any) => {
+    setConsultationForm({
+      date_consultation: c.date_consultation,
+      observation: c.observation
+    });
+    setEditingConsultationId(c.id);
+    setShowConsultationModal(true);
+  };
+
+
   const handleSecSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmittingSec(true);
@@ -177,8 +274,8 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
       if (!token) return;
       await updateQueueStatus(queueId, nextStatus, token);
       fetchDoctorQueue();
-    } catch (error) {
-      alert("Erreur de mise à jour");
+    } catch (error: any) {
+      toast.error(error.message || "Erreur de mise à jour");
     }
   };
 
@@ -354,7 +451,7 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
                           </div>
                         </div>
                         <div className="item-actions">
-                          {item.etat_actuel === 'PRESENT' && (
+                          {user.role === 'SECRETAIRE' && item.etat_actuel === 'PRESENT' && (
                             <button 
                               className="btn btn-primary btn-sm"
                               onClick={() => handleQueueStatusChange(item.id, 'EN_CONSULT')}
@@ -362,6 +459,7 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
                               Faire entrer
                             </button>
                           )}
+
                           {item.etat_actuel === 'EN_CONSULT' && (
                             <button 
                               className="btn btn-success btn-sm"
@@ -388,8 +486,37 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
               {!selectedPatientId ? (
                 /* Patient List View */
                 <div className="glass-panel content-card">
-                  <div className="card-header">
+                  <div className="card-header" style={{ flexWrap: 'wrap', gap: '15px' }}>
                     <h2>Base de Données Patients</h2>
+                    
+                    <div style={{ display: 'flex', gap: '10px', alignItems: 'center', background: 'var(--bg-secondary)', padding: '5px', borderRadius: '8px' }}>
+                      <button 
+                        className={`btn-filter ${patientDateFilter === 'all' ? 'active' : ''}`} 
+                        onClick={() => setPatientDateFilter('all')}
+                        style={{ padding: '6px 12px', border: 'none', background: patientDateFilter === 'all' ? '#fff' : 'transparent', borderRadius: '6px', cursor: 'pointer', fontWeight: patientDateFilter === 'all' ? '600' : '500', color: patientDateFilter === 'all' ? 'var(--primary)' : 'var(--text-muted)', boxShadow: patientDateFilter === 'all' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none' }}
+                      >Tous</button>
+                      <button 
+                        className={`btn-filter ${patientDateFilter === 'today' ? 'active' : ''}`} 
+                        onClick={() => setPatientDateFilter('today')}
+                        style={{ padding: '6px 12px', border: 'none', background: patientDateFilter === 'today' ? '#fff' : 'transparent', borderRadius: '6px', cursor: 'pointer', fontWeight: patientDateFilter === 'today' ? '600' : '500', color: patientDateFilter === 'today' ? 'var(--primary)' : 'var(--text-muted)', boxShadow: patientDateFilter === 'today' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none' }}
+                      >Aujourd'hui</button>
+                      <button 
+                        className={`btn-filter ${patientDateFilter === 'month' ? 'active' : ''}`} 
+                        onClick={() => setPatientDateFilter('month')}
+                        style={{ padding: '6px 12px', border: 'none', background: patientDateFilter === 'month' ? '#fff' : 'transparent', borderRadius: '6px', cursor: 'pointer', fontWeight: patientDateFilter === 'month' ? '600' : '500', color: patientDateFilter === 'month' ? 'var(--primary)' : 'var(--text-muted)', boxShadow: patientDateFilter === 'month' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none' }}
+                      >Ce mois</button>
+                      <button 
+                        className={`btn-filter ${patientDateFilter === 'year' ? 'active' : ''}`} 
+                        onClick={() => setPatientDateFilter('year')}
+                        style={{ padding: '6px 12px', border: 'none', background: patientDateFilter === 'year' ? '#fff' : 'transparent', borderRadius: '6px', cursor: 'pointer', fontWeight: patientDateFilter === 'year' ? '600' : '500', color: patientDateFilter === 'year' ? 'var(--primary)' : 'var(--text-muted)', boxShadow: patientDateFilter === 'year' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none' }}
+                      >Cette année</button>
+                      <button 
+                        className={`btn-filter ${patientDateFilter === 'custom' ? 'active' : ''}`} 
+                        onClick={() => setPatientDateFilter('custom')}
+                        style={{ padding: '6px 12px', border: 'none', background: patientDateFilter === 'custom' ? '#fff' : 'transparent', borderRadius: '6px', cursor: 'pointer', fontWeight: patientDateFilter === 'custom' ? '600' : '500', color: patientDateFilter === 'custom' ? 'var(--primary)' : 'var(--text-muted)', boxShadow: patientDateFilter === 'custom' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none' }}
+                      >Période</button>
+                    </div>
+
                     <div className="patient-search-bar" style={{ width: '300px', margin: 0 }}>
                       <Search size={18} className="search-icon" />
                       <input 
@@ -401,6 +528,20 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
                       />
                     </div>
                   </div>
+
+                  {patientDateFilter === 'custom' && (
+                    <div style={{ padding: '0 20px 15px 20px', display: 'flex', gap: '15px', alignItems: 'center' }}>
+                      <div className="form-group" style={{ margin: 0, width: 'auto' }}>
+                        <label className="form-label" style={{ fontSize: '12px' }}>Du</label>
+                        <input type="date" className="form-input" style={{ padding: '6px 12px' }} value={patientStartDate} onChange={(e) => setPatientStartDate(e.target.value)} />
+                      </div>
+                      <div className="form-group" style={{ margin: 0, width: 'auto' }}>
+                        <label className="form-label" style={{ fontSize: '12px' }}>Au</label>
+                        <input type="date" className="form-input" style={{ padding: '6px 12px' }} value={patientEndDate} onChange={(e) => setPatientEndDate(e.target.value)} />
+                      </div>
+                    </div>
+                  )}
+
                   <div className="table-responsive">
                     <table className="ledger-table">
                       <thead>
@@ -434,6 +575,35 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
                       </tbody>
                     </table>
                   </div>
+
+                  {/* Patient Pagination Controls */}
+                  {patientTotalPages > 1 && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '15px 20px', borderTop: '1px solid var(--border-color)' }}>
+                      <span className="text-muted" style={{ fontSize: '14px' }}>
+                        Affichage de {patientsList.length} sur {patientTotalCount} patients
+                      </span>
+                      <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                        <button 
+                          className="btn btn-secondary btn-sm" 
+                          disabled={patientPage === 1} 
+                          onClick={() => setPatientPage(p => Math.max(1, p - 1))}
+                        >
+                          &larr; Précédent
+                        </button>
+                        <span style={{ fontSize: '14px', fontWeight: '500' }}>
+                          Page {patientPage} / {patientTotalPages}
+                        </span>
+                        <button 
+                          className="btn btn-secondary btn-sm" 
+                          disabled={patientPage === patientTotalPages} 
+                          onClick={() => setPatientPage(p => Math.min(patientTotalPages, p + 1))}
+                        >
+                          Suivant &rarr;
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                 </div>
               ) : (
                 /* Patient Detail View */
@@ -504,29 +674,90 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
                         )}
 
                         {patientActiveTab === 'consultations' && (
-                          <div className="table-responsive">
-                            <table className="ledger-table">
-                              <thead>
-                                <tr>
-                                  <th>Date</th>
-                                  <th>Motif</th>
-                                  <th>Médecin</th>
-                                  <th>Prix Payé</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {patientDetail.consultations.length === 0 ? (
-                                  <tr><td colSpan={4} className="text-center text-muted py-20">Aucune consultation terminée.</td></tr>
-                                ) : patientDetail.consultations.map((c: any) => (
-                                  <tr key={c.id}>
-                                    <td>{c.date} à {c.heure.substring(0, 5)}</td>
-                                    <td>{c.motif}</td>
-                                    <td>Dr. {c.medecin}</td>
-                                    <td><strong className="text-success">{c.prix} DA</strong></td>
-                                  </tr>
+                          <div className="consultations-container">
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+                              <h3 style={{ margin: 0 }}>Historique Médical</h3>
+                              <button 
+                                className="btn btn-primary"
+                                style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+                                onClick={() => {
+                                  setEditingConsultationId(null);
+                                  setConsultationForm({ date_consultation: new Date().toISOString().split('T')[0], observation: '' });
+                                  setShowConsultationModal(true);
+                                }}
+                              >
+                                <Plus size={16} /> Ajouter une Consultation
+                              </button>
+                            </div>
+
+                            {patientConsultations.length === 0 ? (
+                              <div className="text-center text-muted py-20" style={{ background: 'var(--bg-secondary)', borderRadius: '8px', padding: '40px' }}>
+                                Aucune consultation enregistrée.
+                              </div>
+                            ) : (
+                              <div className="timeline-container" style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+                                {patientConsultations.map((c: any) => (
+                                  <div key={c.id} className="consultation-card glass-panel" style={{ padding: '15px', position: 'relative', borderLeft: '4px solid var(--primary)' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        <Calendar size={16} color="var(--primary)" />
+                                        <strong style={{ fontSize: '15px', color: 'var(--text-primary)' }}>{c.date_consultation}</strong>
+                                      </div>
+                                      <button 
+                                        onClick={() => openEditConsultation(c)}
+                                        style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}
+                                        title="Modifier"
+                                      >
+                                        <Edit2 size={16} />
+                                      </button>
+                                    </div>
+                                    <div style={{ background: 'var(--bg-secondary)', padding: '12px', borderRadius: '6px', whiteSpace: 'pre-wrap', color: 'var(--text-secondary)', fontSize: '14px', lineHeight: '1.6' }}>
+                                      {c.observation}
+                                    </div>
+                                  </div>
                                 ))}
-                              </tbody>
-                            </table>
+                              </div>
+                            )}
+
+                            {/* Modal Consultation */}
+                            {showConsultationModal && (
+                              <div className="modal-overlay animate-fade-in" style={{ zIndex: 1000, position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+                                <div className="modal-content glass-panel" style={{ width: '600px', maxWidth: '95vw', padding: '24px' }}>
+                                  <h2 style={{ marginBottom: '20px' }}>{editingConsultationId ? 'Modifier la Consultation' : 'Nouvelle Consultation'}</h2>
+                                  <form onSubmit={handleConsultationSubmit}>
+                                    <div className="form-group">
+                                      <label className="form-label">Date</label>
+                                      <input 
+                                        type="date" 
+                                        className="form-input" 
+                                        disabled={!!editingConsultationId}
+                                        value={consultationForm.date_consultation}
+                                        onChange={e => setConsultationForm({...consultationForm, date_consultation: e.target.value})}
+                                        required 
+                                      />
+                                    </div>
+                                    <div className="form-group">
+                                      <label className="form-label">Observation / Compte-rendu</label>
+                                      <textarea 
+                                        className="form-input" 
+                                        rows={8}
+                                        value={consultationForm.observation}
+                                        onChange={e => setConsultationForm({...consultationForm, observation: e.target.value})}
+                                        placeholder="Actes effectués, diagnostic, notes..."
+                                        required 
+                                        style={{ resize: 'vertical' }}
+                                      />
+                                    </div>
+                                    <div className="modal-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
+                                      <button type="button" className="btn btn-secondary" onClick={() => setShowConsultationModal(false)}>Annuler</button>
+                                      <button type="submit" className="btn btn-primary" disabled={isSubmittingConsultation}>
+                                        {isSubmittingConsultation ? 'Enregistrement...' : 'Enregistrer'}
+                                      </button>
+                                    </div>
+                                  </form>
+                                </div>
+                              </div>
+                            )}
                           </div>
                         )}
 
@@ -558,16 +789,18 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
                         )}
 
                         {patientActiveTab === 'documents' && (
-                          <PrescriptionTab
-                            patientId={patientDetail.info.id || selectedPatientId!}
-                            patientName={`${patientDetail.info.nom} ${patientDetail.info.prenom}`}
-                            patientAge={patientDetail.info.date_naissance ? (new Date().getFullYear() - new Date(patientDetail.info.date_naissance).getFullYear()).toString() + ' ans' : 'N/A'}
-                            doctorName={`${currentUser.first_name} ${currentUser.last_name}`}
-                            doctorCabinet={currentUser.nom_cabinet}
-                            doctorSpecialty={currentUser.specialite === 'DENTISTE' ? 'Chirurgien Dentiste' : currentUser.specialite}
-                            doctorAddress={currentUser.adresse_cabinet}
-                            doctorPhone={currentUser.telephone}
-                          />
+                          <Suspense fallback={<div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>Chargement des documents...</div>}>
+                            <PrescriptionTab
+                              patientId={patientDetail.info.id || selectedPatientId!}
+                              patientName={`${patientDetail.info.nom} ${patientDetail.info.prenom}`}
+                              patientAge={patientDetail.info.date_naissance ? (new Date().getFullYear() - new Date(patientDetail.info.date_naissance).getFullYear()).toString() + ' ans' : 'N/A'}
+                              doctorName={`${currentUser.first_name} ${currentUser.last_name}`}
+                              doctorCabinet={currentUser.nom_cabinet}
+                              doctorSpecialty={currentUser.specialite === 'DENTISTE' ? 'Chirurgien Dentiste' : currentUser.specialite}
+                              doctorAddress={currentUser.adresse_cabinet}
+                              doctorPhone={currentUser.telephone}
+                            />
+                          </Suspense>
                         )}
                       </div>
                     </>
@@ -675,25 +908,33 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
 
           {/* TAB 4: FINANCE & SPLIT-PAYMENTS */}
           {activeTab === 'finance' && (
-            <FinanceView
-              userRole={user.role || ''}
-              clinicName={currentUser.nom_cabinet || 'Cabinet Médical'}
-              doctorName={`Dr. ${currentUser.last_name} ${currentUser.first_name}`}
-            />
+            <Suspense fallback={<div style={{ padding: '60px', textAlign: 'center', color: 'var(--text-muted)' }}>Chargement des données financières...</div>}>
+              <FinanceView
+                userRole={user.role || ''}
+                clinicName={currentUser.nom_cabinet || 'Cabinet Médical'}
+                doctorName={`Dr. ${currentUser.last_name} ${currentUser.first_name}`}
+              />
+            </Suspense>
           )}
 
           {/* TAB 5: MEDICAMENT CATALOG */}
           {activeTab === 'medicaments' && (
-            <MedicamentCatalog />
+            <Suspense fallback={<div style={{ padding: '60px', textAlign: 'center', color: 'var(--text-muted)' }}>Chargement du catalogue...</div>}>
+              <MedicamentCatalog />
+            </Suspense>
           )}
 
           {/* TAB 6: AUDIT & TRAÇABILITÉ */}
           {activeTab === 'audit' && (
-            <ActivityLogView />
+            <Suspense fallback={<div style={{ padding: '60px', textAlign: 'center', color: 'var(--text-muted)' }}>Chargement des journaux...</div>}>
+              <ActivityLogView />
+            </Suspense>
           )}
 
           {activeTab === 'cabinet' && (
-            <CabinetProfile user={currentUser} onUpdate={setCurrentUser} />
+            <Suspense fallback={<div style={{ padding: '60px', textAlign: 'center', color: 'var(--text-muted)' }}>Chargement du profil...</div>}>
+              <CabinetProfile user={currentUser} onUpdate={setCurrentUser} />
+            </Suspense>
           )}
 
         </div>

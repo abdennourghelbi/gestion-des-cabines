@@ -1,5 +1,11 @@
 from rest_framework import serializers
-from .models import Appointment, LiveQueue, Patient, Medicament, Ordonnance, PrescriptionItem
+from .models import Appointment, LiveQueue, Patient, Medicament, Ordonnance, PrescriptionItem, Consultation
+
+class ConsultationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Consultation
+        fields = ['id', 'patient', 'medecin', 'date_consultation', 'observation', 'created_at']
+        read_only_fields = ['medecin', 'created_at']
 
 # Minimal Patient Serializer to avoid cross-app model mismatches
 class PatientMinimalSerializer(serializers.ModelSerializer):
@@ -92,6 +98,7 @@ class AppointmentReadSerializer(serializers.ModelSerializer):
 class LiveQueueReadSerializer(serializers.ModelSerializer):
     # نرجعو الـ appointment باسم rdv للـ Frontend لتجنب المشاكل في الـ React
     rdv = AppointmentReadSerializer(source='appointment', read_only=True)
+    etat_actuel = serializers.CharField(source='appointment.statut', read_only=True)
 
     class Meta:
         model = LiveQueue

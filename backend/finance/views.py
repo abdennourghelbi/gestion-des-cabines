@@ -90,9 +90,13 @@ class FinanceStatsView(APIView):
             pending_appointments = Appointment.objects.filter(
                 medecin=doctor,
                 statut='PENDING_PAYMENT'
-            ).select_related('patient', 'medecin')
+            ).select_related('patient', 'medecin').annotate(
+                total_paye=Sum('paiement_tranches__montant_verse')
+            )
             
             for appt in pending_appointments:
+                paye = float(appt.total_paye or 0.00)
+                reste = float(appt.montant_total) - paye
                 a_payer.append({
                     "id": appt.id,
                     "date": appt.date_rdv.strftime('%d/%m/%Y'),
@@ -101,8 +105,8 @@ class FinanceStatsView(APIView):
                     "doctor": f"Dr. {appt.medecin.last_name} {appt.medecin.first_name}",
                     "motif": appt.motif or "Consultation",
                     "montant_total": float(appt.montant_total),
-                    "montant_paye": float(appt.montant_paye),
-                    "reste_a_payer": float(appt.reste_a_payer),
+                    "montant_paye": paye,
+                    "reste_a_payer": reste,
                 })
 
             return Response(
@@ -150,8 +154,15 @@ class FinanceStatsView(APIView):
         all_appointments = Appointment.objects.filter(
             medecin=medecin,
             statut__in=['TERMINE', 'PENDING_PAYMENT', 'PAID', 'ARCHIVED']
-        ).select_related('patient')
-        total_outstanding_debts = sum(float(a.reste_a_payer) for a in all_appointments if float(a.reste_a_payer) > 0)
+        ).select_related('patient').annotate(
+            total_paye=Sum('paiement_tranches__montant_verse')
+        )
+        total_outstanding_debts = 0.00
+        for a in all_appointments:
+            paye = float(a.total_paye or 0.00)
+            reste = float(a.montant_total) - paye
+            if reste > 0:
+                total_outstanding_debts += reste
 
         # 5️⃣ صافي الأرباح
         net_profit = float(total_income) - float(total_expenses)
@@ -177,17 +188,20 @@ class FinanceStatsView(APIView):
         ]
 
         # 8️⃣ قائمة الديون (آخر 20 مريض لم يكمل الدفع)
-        debts_list = [
-            {
-                "id": a.id,
-                "date": a.date_rdv.strftime('%Y-%m-%d') if hasattr(a.date_rdv, 'strftime') else str(a.date_rdv),
-                "patient": f"{a.patient.nom} {a.patient.prenom}",
-                "motif": a.motif,
-                "total": float(a.montant_total),
-                "reste": float(a.reste_a_payer),
-            }
-            for a in all_appointments if float(a.reste_a_payer) > 0
-        ][:20]
+        debts_list = []
+        for a in all_appointments:
+            paye = float(a.total_paye or 0.00)
+            reste = float(a.montant_total) - paye
+            if reste > 0:
+                debts_list.append({
+                    "id": a.id,
+                    "date": a.date_rdv.strftime('%Y-%m-%d') if hasattr(a.date_rdv, 'strftime') else str(a.date_rdv),
+                    "patient": f"{a.patient.nom} {a.patient.prenom}",
+                    "motif": a.motif,
+                    "total": float(a.montant_total),
+                    "reste": reste,
+                })
+        debts_list = debts_list[:20]
 
         # 9️⃣ قائمة المصاريف للشهر المحدد
         depenses_list = [
@@ -330,6 +344,8 @@ class FinanceReportView(APIView):
             date_rdv__gte=date_from,
             date_rdv__lte=date_to,
             statut__in=['TERMINE', 'PENDING_PAYMENT', 'PAID', 'ARCHIVED'],
+        ).annotate(
+            total_paye=Sum('paiement_tranches__montant_verse')
         )
         consultations_count = appointments_in_period.count()
 
@@ -337,7 +353,12 @@ class FinanceReportView(APIView):
         payments_count = tranches.count()
 
         # Outstanding debts of appointments in the period
-        total_outstanding_debts = sum(float(a.reste_a_payer) for a in appointments_in_period if float(a.reste_a_payer) > 0)
+        total_outstanding_debts = 0.00
+        for a in appointments_in_period:
+            paye = float(a.total_paye or 0.00)
+            reste = float(a.montant_total) - paye
+            if reste > 0:
+                total_outstanding_debts += reste
 
         # Fetch all appointments in the period or with payments in the period for detailed list
         detailed_appointments = Appointment.objects.filter(
@@ -345,14 +366,16 @@ class FinanceReportView(APIView):
         ).filter(
             Q(date_rdv__gte=date_from, date_rdv__lte=date_to) |
             Q(paiement_tranches__date_versement__date__gte=date_from, paiement_tranches__date_versement__date__lte=date_to)
-        ).distinct().select_related('patient', 'secretaire').prefetch_related('paiement_tranches')
+        ).distinct().select_related('patient', 'secretaire').annotate(
+            total_paye=Sum('paiement_tranches__montant_verse')
+        ).prefetch_related('paiement_tranches')
 
         details = []
         for appt in detailed_appointments:
             # Determine payment status
             fee = float(appt.montant_total)
-            paid = float(appt.montant_paye)
-            debt = float(appt.reste_a_payer)
+            paid = float(appt.total_paye or 0.00)
+            debt = fee - paid
 
             if debt <= 0 and fee > 0:
                 status_str = "Paid"
@@ -361,8 +384,10 @@ class FinanceReportView(APIView):
             else:
                 status_str = "Unpaid"
 
-            # Get latest payment date
-            latest_tranche = appt.paiement_tranches.order_by('-date_versement').first()
+            # Get latest payment date efficiently using prefetch_related cache
+            tranches_list = list(appt.paiement_tranches.all())
+            tranches_list.sort(key=lambda t: t.date_versement, reverse=True)
+            latest_tranche = tranches_list[0] if tranches_list else None
             payment_date_str = latest_tranche.date_versement.strftime('%Y-%m-%d') if latest_tranche else '-'
 
             secretary_name = f"{appt.secretaire.first_name} {appt.secretaire.last_name}".strip() if appt.secretaire else '-'

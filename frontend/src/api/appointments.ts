@@ -36,14 +36,26 @@ export const createRendezVous = async (rdvData: any, token: string) => {
     body: JSON.stringify(rdvData),
   });
   if (!response.ok) {
+
     const err = await response.json().catch(() => null);
     throw err || new Error("Erreur lors de la création du rendez-vous");
   }
   return response.json();
 };
 
-export const getPatientsList = async (token: string) => {
-  const response = await fetch(`${API_BASE_URL}/appointments/patients-list/`, {
+export const getPatientsList = async (token: string, filter?: string, startDate?: string, endDate?: string, page?: number) => {
+  let url = `${API_BASE_URL}/appointments/patients-list/`;
+  const params = new URLSearchParams();
+  if (filter) params.append('filter', filter);
+  if (startDate) params.append('start_date', startDate);
+  if (endDate) params.append('end_date', endDate);
+  if (page) params.append('page', page.toString());
+  
+  if (params.toString()) {
+    url += `?${params.toString()}`;
+  }
+
+  const response = await fetch(url, {
     method: 'GET',
     headers: getHeaders(token),
   });
@@ -85,7 +97,11 @@ export const updateQueueStatus = async (queueId: number, status: string, token: 
     headers: getHeaders(token),
     body: JSON.stringify({ etat_actuel: status }),
   });
-  if (!response.ok) throw new Error("Erreur lors de la mise à jour du statut");
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    const message = errorData?.error || "Erreur lors de la mise à jour du statut";
+    throw new Error(message);
+  }
   return response.json();
 };
 
@@ -205,3 +221,38 @@ export const getSecretaireStats = async (token: string) => {
   return response.json();
 };
 
+// --- Consultations API ---
+export const getConsultations = async (patientId: number, token: string) => {
+  const response = await fetch(`${API_BASE_URL}/appointments/patients/${patientId}/consultations/`, {
+    method: 'GET',
+    headers: getHeaders(token),
+  });
+  if (!response.ok) throw new Error('Erreur récupération consultations');
+  return response.json();
+};
+
+export const createConsultation = async (patientId: number, token: string, observation: string, date_consultation: string) => {
+  const response = await fetch(`${API_BASE_URL}/appointments/patients/${patientId}/consultations/`, {
+    method: 'POST',
+    headers: getHeaders(token),
+    body: JSON.stringify({ observation, date_consultation }),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => null);
+    throw err || new Error('Erreur création consultation');
+  }
+  return response.json();
+};
+
+export const updateConsultation = async (consultationId: number, token: string, observation: string, date_consultation: string) => {
+  const response = await fetch(`${API_BASE_URL}/appointments/consultations/${consultationId}/`, {
+    method: 'PUT',
+    headers: getHeaders(token),
+    body: JSON.stringify({ observation, date_consultation }),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => null);
+    throw err || new Error('Erreur modification consultation');
+  }
+  return response.json();
+};

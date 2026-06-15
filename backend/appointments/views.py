@@ -64,13 +64,14 @@ class UpdateQueueStatusView(APIView):
     permission_classes = [IsAuthenticated]
 
     def patch(self, request, queue_id):
-        if request.user.role != 'SECRETAIRE':
-            return Response({"error": "Action non autorisée."}, status=status.HTTP_403_FORBIDDEN)
-            
         # قراءة الحالة سواء أرسلها الفرونت إند باسم statut أو etat_actuel لتفادي أي تعارض
         next_status = request.data.get('statut') or request.data.get('etat_actuel')
         if not next_status:
             return Response({"error": "Le champ statut est obligatoire."}, status=status.HTTP_400_BAD_REQUEST)
+            
+        if request.user.role != 'SECRETAIRE' and next_status == 'EN_CONSULT':
+            return Response({"error": "Seule la secrétaire peut faire entrer un patient en consultation."}, status=status.HTTP_403_FORBIDDEN)
+
             
         # إصلاح ذكي: البحث باستخدام معرف الموعد المبعوث من الفرونت إند أولاً، ثم كخيار بديل معرف الطابور
         rdv = Appointment.objects.filter(id=queue_id).first()
@@ -88,39 +89,58 @@ class UpdateQueueStatusView(APIView):
         if not rdv:
             rdv = get_object_or_404(Appointment, id=queue_id)
 
-        # تحديث حالة الموعد وحفظه
-        rdv.statut = next_status
-        rdv.save()
-        
-        # التحكم في مدخلات الطابور بناءً على الحالة الجديدة
-        if queue_entry:
-            if next_status in ["EN_ATTENTE", "ANNULE"]:
-                current_numero = queue_entry.numero_passage
-                queue_entry.delete()
-                
-                # إعادة الترتيب التلقائي لباقي المرضى في الطابور (Shifting)
-                LiveQueue.objects.filter(
-                    medecin=rdv.medecin,
-                    jour=rdv.date_rdv,
-                    numero_passage__gt=current_numero
-                ).update(numero_passage=F('numero_passage') - 1)
-            else:
-                queue_entry.etat_actuel = next_status
-                queue_entry.save()
-        else:
-            # إذا تحول الموعد إلى 'PRESENT' أو 'EN_CONSULT' ولم يكن مسجلاً في الطابور اليومي، نقوم بإنشائه
-            if next_status in ["PRESENT", "EN_CONSULT"]:
-                today = timezone.now().date()
-                total_today = LiveQueue.objects.filter(medecin=rdv.medecin, jour=today).count()
-                LiveQueue.objects.get_or_create(
-                    appointment=rdv,
-                    medecin=rdv.medecin,
-                    jour=today,
-                    defaults={
-                        'numero_passage': total_today + 1,
-                        'etat_actuel': next_status
-                    }
+        # ✅ VÉRIFICATION : Un seul patient EN_CONSULT à la fois par médecin
+        if next_status == 'EN_CONSULT':
+            today = timezone.now().date()
+            deja_en_consult = Appointment.objects.filter(
+                medecin=rdv.medecin,
+                date_rdv=today,
+                statut='EN_CONSULT'
+            ).exclude(id=rdv.id).exists()
+
+            if deja_en_consult:
+                return Response(
+                    {"error": "Impossible de faire entrer ce patient. Le médecin est déjà en consultation avec un autre patient."},
+                    status=status.HTTP_400_BAD_REQUEST
                 )
+
+        # تحديث حالة الموعد وحفظه
+        from django.core.exceptions import ValidationError
+        try:
+            rdv.statut = next_status
+            rdv.save()
+            
+            # التحكم في مدخلات الطابور بناءً على الحالة الجديدة
+            if queue_entry:
+                if next_status in ["EN_ATTENTE", "ANNULE"]:
+                    current_numero = queue_entry.numero_passage
+                    queue_entry.delete()
+                    
+                    # إعادة الترتيب التلقائي لباقي المرضى في الطابور (Shifting)
+                    LiveQueue.objects.filter(
+                        medecin=rdv.medecin,
+                        jour=rdv.date_rdv,
+                        numero_passage__gt=current_numero
+                    ).update(numero_passage=F('numero_passage') - 1)
+                # No else block needed since etat_actuel is removed; saving the appointment handles the status
+            else:
+                # إذا تحول الموعد إلى 'PRESENT' أو 'EN_CONSULT' ولم يكن مسجلاً في الطابور اليومي، نقوم بإنشائه
+                if next_status in ["PRESENT", "EN_CONSULT"]:
+                    today = timezone.now().date()
+                    total_today = LiveQueue.objects.filter(medecin=rdv.medecin, jour=today).count()
+                    LiveQueue.objects.get_or_create(
+                        appointment=rdv,
+                        medecin=rdv.medecin,
+                        jour=today,
+                        defaults={
+                            'numero_passage': total_today + 1
+                        }
+                    )
+        except ValidationError as e:
+            error_msg = e.messages[0] if hasattr(e, 'messages') and e.messages else str(e)
+            if isinstance(e.message_dict, dict):
+                error_msg = list(e.message_dict.values())[0][0]
+            return Response({"error": error_msg}, status=status.HTTP_400_BAD_REQUEST)
 
         return Response({
             "message": f"Statut mis à jour vers {next_status} avec succès.",
@@ -154,10 +174,7 @@ class TerminateAppointmentView(APIView):
                 rdv.montant_total = prix_consultation
                 rdv.save()
                 
-                # 2. تغيير حالة المريض في الطابور إلى منتهي
-                if hasattr(rdv, 'queue_entry'):
-                    rdv.queue_entry.etat_actuel = 'TERMINE'
-                    rdv.queue_entry.save()
+                # 2. (etat_actuel removed from LiveQueue, so no need to update it here)
 
             return Response({
                 "message": "Consultation terminée. En attente de paiement chez la secrétaire.",
@@ -338,7 +355,30 @@ class PatientListView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        patients = Patient.objects.all().order_by('nom')
+        patients = Patient.objects.all()
+
+        filter_type = request.query_params.get('filter')
+        start_date = request.query_params.get('start_date')
+        end_date = request.query_params.get('end_date')
+
+        now = timezone.now().date()
+
+        if filter_type == 'today':
+            patients = patients.filter(appointments__date_rdv=now)
+        elif filter_type == 'month':
+            patients = patients.filter(appointments__date_rdv__year=now.year, appointments__date_rdv__month=now.month)
+        elif filter_type == 'year':
+            patients = patients.filter(appointments__date_rdv__year=now.year)
+        elif filter_type == 'custom' and start_date and end_date:
+            patients = patients.filter(appointments__date_rdv__range=[start_date, end_date])
+
+        patients = patients.distinct().order_by('nom')
+
+        from rest_framework.pagination import PageNumberPagination
+        paginator = PageNumberPagination()
+        paginator.page_size = 20
+        paginated_patients = paginator.paginate_queryset(patients, request)
+
         data = [
             {
                 "id": p.id,
@@ -349,9 +389,9 @@ class PatientListView(APIView):
                 "telephone": p.telephone,
                 "antecedents": p.antecedents or ''
             }
-            for p in patients
+            for p in paginated_patients
         ]
-        return Response(data, status=status.HTTP_200_OK)
+        return paginator.get_paginated_response(data)
 
 
 # === 11. ملف المريض الكامل ===
@@ -364,24 +404,18 @@ class PatientDetailView(APIView):
         except Patient.DoesNotExist:
             return Response({"error": "Patient introuvable"}, status=status.HTTP_404_NOT_FOUND)
 
-        appointments = Appointment.objects.filter(patient=patient).select_related('medecin').order_by('-date_rdv', '-heure_rdv')
+        appointments = Appointment.objects.filter(patient=patient).select_related('medecin').annotate(
+            total_paye=Sum('paiement_tranches__montant_verse')
+        ).order_by('-date_rdv', '-heure_rdv')
         
-        consultations = [
-            {
-                "id": appt.id,
-                "date": appt.date_rdv,
-                "heure": appt.heure_rdv,
-                "motif": appt.motif,
-                "prix": appt.montant_total,
-                "paye": appt.montant_paye,
-                "reste": appt.reste_a_payer,
-                "medecin": f"{appt.medecin.first_name} {appt.medecin.last_name}"
-            }
-            for appt in appointments if appt.statut in ['TERMINE', 'PAID', 'ARCHIVED']
-        ]
+        consultations = []
+        rdvs = []
 
-        rdvs = [
-            {
+        for appt in appointments:
+            paye = float(appt.total_paye or 0.00)
+            reste = float(appt.montant_total) - paye
+
+            rdv_data = {
                 "id": appt.id,
                 "date": appt.date_rdv,
                 "heure": appt.heure_rdv,
@@ -389,8 +423,19 @@ class PatientDetailView(APIView):
                 "statut": appt.statut,
                 "medecin": f"{appt.medecin.first_name} {appt.medecin.last_name}"
             }
-            for appt in appointments
-        ]
+            rdvs.append(rdv_data)
+
+            if appt.statut in ['TERMINE', 'PAID', 'ARCHIVED']:
+                consultations.append({
+                    "id": appt.id,
+                    "date": appt.date_rdv,
+                    "heure": appt.heure_rdv,
+                    "motif": appt.motif,
+                    "prix": appt.montant_total,
+                    "paye": paye,
+                    "reste": reste,
+                    "medecin": f"{appt.medecin.first_name} {appt.medecin.last_name}"
+                })
 
         return Response({
             "info": {
@@ -537,3 +582,49 @@ class OrdonnanceCreateListView(APIView):
             serializer.save()
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+# === 15. Consultations (Compte-rendu clinique) ===
+from .models import Consultation
+from .serializers import ConsultationSerializer
+
+class ConsultationListCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, patient_id):
+        if request.user.role not in ['MEDECIN', 'SECRETAIRE']:
+            return Response({"error": "Non autorisé."}, status=status.HTTP_403_FORBIDDEN)
+            
+        consultations = Consultation.objects.filter(patient_id=patient_id).order_by('-date_consultation', '-created_at')
+        serializer = ConsultationSerializer(consultations, many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    def post(self, request, patient_id):
+        if request.user.role != 'MEDECIN':
+            return Response({"error": "Seul le médecin peut ajouter une consultation."}, status=status.HTTP_403_FORBIDDEN)
+            
+        data = request.data.copy()
+        data['patient'] = patient_id
+        
+        serializer = ConsultationSerializer(data=data)
+        if serializer.is_valid():
+            serializer.save(medecin=request.user)
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+class ConsultationUpdateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def put(self, request, pk):
+        if request.user.role != 'MEDECIN':
+            return Response({"error": "Seul le médecin peut modifier une consultation."}, status=status.HTTP_403_FORBIDDEN)
+            
+        try:
+            consultation = Consultation.objects.get(pk=pk, medecin=request.user)
+        except Consultation.DoesNotExist:
+            return Response({"error": "Consultation introuvable ou non autorisée."}, status=status.HTTP_404_NOT_FOUND)
+            
+        serializer = ConsultationSerializer(consultation, data=request.data, partial=True)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=status.HTTP_200_OK)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)

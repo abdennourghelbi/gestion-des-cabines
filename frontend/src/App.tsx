@@ -1,15 +1,17 @@
-import { useState, useEffect } from 'react';
-import Signup from './components/Signup';
-import Login from './components/Login';
-import Dashboard from './components/Dashboard';
-import SecretaryDashboard from './components/SecretaryDashboard';
+import { useState, useEffect, Suspense, lazy } from 'react';
 import { Toaster } from 'react-hot-toast';
+import type { UserProfile } from './types';
+
+const Signup = lazy(() => import('./components/Signup'));
+const Login = lazy(() => import('./components/Login'));
+const Dashboard = lazy(() => import('./components/Dashboard'));
+const SecretaryDashboard = lazy(() => import('./components/SecretaryDashboard'));
 
 type ViewState = 'signup' | 'login' | 'dashboard';
 
 function App() {
   const [view, setView] = useState<ViewState>('login');
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<UserProfile | null>(null);
 
   // Check if a session already exists in localStorage on startup
   useEffect(() => {
@@ -26,12 +28,12 @@ function App() {
     }
   }, []);
 
-  const handleSignupSuccess = (data: any) => {
+  const handleSignupSuccess = (data: UserProfile) => {
     setUser(data);
     setView('dashboard');
   };
 
-  const handleLoginSuccess = (data: any) => {
+  const handleLoginSuccess = (data: UserProfile) => {
     localStorage.setItem('clinix_medecin_profile', JSON.stringify(data));
     setUser(data);
     setView('dashboard');
@@ -48,31 +50,33 @@ function App() {
   return (
     <>
       <Toaster position="top-right" />
-      {view === 'signup' && (
-        <Signup 
-          onSuccess={handleSignupSuccess} 
-          onNavigateToLogin={() => setView('login')} 
-        />
-      )}
-      {view === 'login' && (
-        <Login 
-          onSuccess={handleLoginSuccess} 
-          onNavigateToSignup={() => setView('signup')} 
-        />
-      )}
-      {view === 'dashboard' && user && (
-        user.role === 'SECRETAIRE' ? (
-          <SecretaryDashboard 
-            user={user} 
-            onLogout={handleLogout} 
+      <Suspense fallback={<div style={{ display: 'flex', height: '100vh', justifyContent: 'center', alignItems: 'center', fontSize: '24px', color: 'var(--primary)' }}>Chargement...</div>}>
+        {view === 'signup' && (
+          <Signup 
+            onSuccess={handleSignupSuccess} 
+            onNavigateToLogin={() => setView('login')} 
           />
-        ) : (
-          <Dashboard 
-            user={user} 
-            onLogout={handleLogout} 
+        )}
+        {view === 'login' && (
+          <Login 
+            onSuccess={handleLoginSuccess} 
+            onNavigateToSignup={() => setView('signup')} 
           />
-        )
-      )}
+        )}
+        {view === 'dashboard' && user && (
+          user.role === 'SECRETAIRE' ? (
+            <SecretaryDashboard 
+              user={user} 
+              onLogout={handleLogout} 
+            />
+          ) : (
+            <Dashboard 
+              user={user} 
+              onLogout={handleLogout} 
+            />
+          )
+        )}
+      </Suspense>
     </>
   );
 }

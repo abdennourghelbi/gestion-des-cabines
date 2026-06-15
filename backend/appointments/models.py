@@ -1,6 +1,7 @@
 from django.db import models, transaction
 from django.utils import timezone
 from django.conf import settings
+from django.core.validators import RegexValidator
 
 class Patient(models.Model):
     """Simple patient model – can be expanded later"""
@@ -12,7 +13,11 @@ class Patient(models.Model):
         ("F", "Féminin"),
         ("O", "Autre"),
     ])
-    telephone = models.CharField(max_length=20, blank=True)
+    telephone = models.CharField(
+        max_length=20, 
+        validators=[RegexValidator(regex=r'^\d{10}$', message='Le numéro de téléphone doit contenir exactement 10 chiffres.')],
+        blank=True
+    )
     poids = models.FloatField(null=True, blank=True)
     taille = models.FloatField(null=True, blank=True)
     antecedents = models.TextField(blank=True, null=True)
@@ -58,6 +63,29 @@ class Appointment(models.Model):
     class Meta:
         ordering = ["date_rdv", "heure_rdv"]
         unique_together = ("medecin", "date_rdv", "heure_rdv")
+        constraints = [
+            models.UniqueConstraint(
+                fields=["medecin", "date_rdv"],
+                condition=models.Q(statut="EN_CONSULT"),
+                name="unique_consult_appointment_per_doctor_per_day"
+            )
+        ]
+
+    def clean(self):
+        super().clean()
+        from django.core.exceptions import ValidationError
+        if self.statut == self.Status.EN_CONSULT:
+            existing = Appointment.objects.filter(
+                medecin=self.medecin,
+                date_rdv=self.date_rdv,
+                statut=self.Status.EN_CONSULT
+            ).exclude(pk=self.pk)
+            if existing.exists():
+                raise ValidationError({"statut": "Le médecin a déjà un patient en consultation."})
+
+    def save(self, *args, **kwargs):
+        self.clean()
+        super().save(*args, **kwargs)
 
     @property
     def montant_paye(self):
@@ -81,7 +109,6 @@ class LiveQueue(models.Model):
     medecin = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="live_queue")
     jour = models.DateField()  # jour du rendez‑vous (date_rdv)
     numero_passage = models.PositiveIntegerField()
-    etat_actuel = models.CharField(max_length=20, choices=Appointment.Status.choices, default=Appointment.Status.EN_ATTENTE)
     heure_entree = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -145,3 +172,26 @@ class PrescriptionItem(models.Model):
 
     def __str__(self):
         return f"{self.medicament_nom} - {self.posologie}"
+
+
+class Consultation(models.Model):
+    """Observation / Compte-rendu clinique for a patient."""
+    patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name="consultations")
+    medecin = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        limit_choices_to={"role": "MEDECIN"},
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="performed_consultations"
+    )
+    date_consultation = models.DateField(default=timezone.now)
+    observation = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-date_consultation", "-created_at"]
+
+    def __str__(self):
+        return f"Consultation de {self.patient} le {self.date_consultation}"

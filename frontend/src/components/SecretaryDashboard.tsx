@@ -29,6 +29,7 @@ import {
   payAppointment,
   getPatientsList
 } from '../api/appointments';
+import type { LiveQueueItem, Appointment, Patient, CalendarData, FinanceData } from '../types';
 import './SecretaryDashboard.css';
 import './CalendarView.css';
 
@@ -51,21 +52,18 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
 
   // ==================== STATE: CALENDAR ====================
   const [currentDate, setCurrentDate] = useState(new Date());
-  const [calendarData, setCalendarData] = useState<{
-    stats: { today_count: number, month_count: number },
-    appointments: any[]
-  }>({ stats: { today_count: 0, month_count: 0 }, appointments: [] });
-  const [selectedDayRdv, setSelectedDayRdv] = useState<{date: string, appointments: any[]} | null>(null);
+  const [calendarData, setCalendarData] = useState<CalendarData>({ stats: { today_count: 0, month_count: 0 }, appointments: [] });
+  const [selectedDayRdv, setSelectedDayRdv] = useState<{date: string, appointments: Appointment[]} | null>(null);
 
   // ==================== STATE: RENDEZ-VOUS & QUEUE ====================
-  const [queueList, setQueueList] = useState<any[]>([]);
-  const [appointments, setAppointments] = useState<any[]>([]);
+  const [queueList, setQueueList] = useState<LiveQueueItem[]>([]);
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
 
   // Drag and Drop state
   const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
 
   // Booking Form Modal State
-  const [patientsList, setPatientsList] = useState<any[]>([]);
+  const [patientsList, setPatientsList] = useState<Patient[]>([]);
   const [showPatientDropdown, setShowPatientDropdown] = useState(false);
   const [showBookModal, setShowBookModal] = useState(false);
   const [bookForm, setBookForm] = useState({
@@ -82,17 +80,12 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
   });
 
   // Reschedule Modal State
-  const [reportingRdv, setReportingRdv] = useState<any>(null);
+  const [reportingRdv, setReportingRdv] = useState<Appointment | null>(null);
   const [reportDate, setReportDate] = useState('');
   const [reportTime, setReportTime] = useState('');
 
   // ==================== STATE: FINANCE & TRANSACTIONS ====================
-  const [financeData, setFinanceData] = useState<{
-    recette_aujourdhui: number;
-    recette_totale: number;
-    transactions: any[];
-    a_payer: any[];
-  }>({
+  const [financeData, setFinanceData] = useState<FinanceData>({
     recette_aujourdhui: 0,
     recette_totale: 0,
     transactions: [],
@@ -139,7 +132,7 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
       setAppointments(planningData || []);
       setCalendarData(calData || { stats: { today_count: 0, month_count: 0 }, appointments: [] });
       setFinanceData(finData || { recette_aujourdhui: 0, recette_totale: 0, transactions: [], a_payer: [] });
-      setPatientsList(patData || []);
+      setPatientsList(patData?.results ? patData.results : (patData || []));
     } catch (error) {
       console.error("Error fetching data:", error);
     } finally {
@@ -215,9 +208,9 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
       }));
 
       fetchData();
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error updating queue status:", error);
-      toast.error("Erreur lors de la mise à jour du statut");
+      toast.error(error.message || "Erreur lors de la mise à jour du statut");
     }
   };
 
@@ -1119,8 +1112,13 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                     placeholder="Ex: 0550123456"
                     value={bookForm.telephone}
                     onChange={e => setBookForm(prev => ({ ...prev, telephone: e.target.value }))}
+                    pattern="^\d{10}$"
+                    title="Le numéro de téléphone doit contenir exactement 10 chiffres."
                     required
                   />
+                  {bookForm.telephone && bookForm.telephone.length !== 10 && (
+                    <small style={{ color: 'red', marginTop: '4px', display: 'block' }}>Le numéro doit comporter exactement 10 chiffres.</small>
+                  )}
                 </div>
 
                 <div className="form-row-2">
@@ -1188,7 +1186,7 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                   </select>
                 </div>
 
-                <button type="submit" className="btn btn-primary btn-full-width">
+                <button type="submit" className="btn btn-primary btn-full-width" disabled={bookForm.telephone.length !== 10}>
                   <Plus size={18} />
                   Planifier le Rendez-vous
                 </button>
