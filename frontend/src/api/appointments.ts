@@ -1,4 +1,6 @@
-export const API_BASE_URL = 'http://localhost:8000/api';
+// In production: Nginx proxies /api/ → Django container (works from any LAN IP).
+// In development: Vite's proxy (vite.config.ts) forwards /api/ → localhost:8000.
+export const API_BASE_URL = '/api';
 
 const getHeaders = (token?: string | null) => {
   const headers: Record<string, string> = {

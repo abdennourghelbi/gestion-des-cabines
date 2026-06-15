@@ -1,6 +1,7 @@
 # Ignore Virtual Environment inside backend folder
 backend/env/
 backend/venv/
+backend/.venv/
 backend/ENV/
 
 # Ignore Python cache files
@@ -13,6 +14,15 @@ backend/ENV/
 backend/db.sqlite3
 backend/.env
 
+# ── Docker & Production secrets (NEVER commit these) ──────────────────────────
+.env.prod
+backend/staticfiles/
+backend/media/
+
+# ── Frontend build output ──────────────────────────────────────────────────────
+frontend/dist/
+frontend/node_modules/
+
 # Ignore IDE settings
 .vscode/
-.idea/
+.idea/

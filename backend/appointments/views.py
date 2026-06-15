@@ -73,21 +73,9 @@ class UpdateQueueStatusView(APIView):
             return Response({"error": "Seule la secrétaire peut faire entrer un patient en consultation."}, status=status.HTTP_403_FORBIDDEN)
 
             
-        # إصلاح ذكي: البحث باستخدام معرف الموعد المبعوث من الفرونت إند أولاً، ثم كخيار بديل معرف الطابور
-        rdv = Appointment.objects.filter(id=queue_id).first()
-        queue_entry = None
-
-        if rdv:
-            queue_entry = LiveQueue.objects.filter(appointment=rdv).first()
-        else:
-            # إذا لم يكن المعرف للموعد، نبحث عنه كمعرف طابور مباشر
-            queue_entry = LiveQueue.objects.filter(id=queue_id).first()
-            if queue_entry:
-                rdv = queue_entry.appointment
-
-        # إذا لم نجد الموعد في الحالتين، نحدث الموعد مباشرة كحالة عامة
-        if not rdv:
-            rdv = get_object_or_404(Appointment, id=queue_id)
+        # إصلاح جذري: معرف الـ queue_id المرسل الآن هو دائما معرف الموعد (Appointment ID) 
+        rdv = get_object_or_404(Appointment, id=queue_id)
+        queue_entry = LiveQueue.objects.filter(appointment=rdv).first()
 
         # ✅ VÉRIFICATION : Un seul patient EN_CONSULT à la fois par médecin
         if next_status == 'EN_CONSULT':

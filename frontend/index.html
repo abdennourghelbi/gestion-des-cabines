@@ -1,13 +1,25 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
   <head>
     <meta charset="UTF-8" />
+    <!--
+      NOTE: Content-Security-Policy is NOT set here via <meta> tag.
+      It is applied at the Electron process level in main.cjs via
+      session.defaultSession.webRequest.onHeadersReceived(), which is the
+      recommended approach per the Electron security docs:
+      https://electronjs.org/docs/tutorial/security#6-define-a-content-security-policy
+
+      Two policies are used:
+        - DEV  (app.isPackaged = false): allows 'unsafe-eval' so Vite HMR works
+        - PROD (app.isPackaged = true) : strict, no eval — warning disappears
+    -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>frontend</title>
+    <title>Clinix - Cabinet Médical</title>
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
+

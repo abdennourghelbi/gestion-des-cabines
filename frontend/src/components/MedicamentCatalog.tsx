@@ -24,7 +24,7 @@ export default function MedicamentCatalog() {
     try {
       const token = localStorage.getItem('clinix_access_token');
       if (!token) return;
-      const res = await fetch('http://localhost:8000/api/appointments/medicaments/', {
+      const res = await fetch('/api/appointments/medicaments/', {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -49,7 +49,7 @@ export default function MedicamentCatalog() {
     try {
       const token = localStorage.getItem('clinix_access_token');
       if (!token) return;
-      const res = await fetch('http://localhost:8000/api/appointments/medicaments/', {
+      const res = await fetch('/api/appointments/medicaments/', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -82,7 +82,7 @@ export default function MedicamentCatalog() {
     try {
       const token = localStorage.getItem('clinix_access_token');
       if (!token) return;
-      const res = await fetch(`http://localhost:8000/api/appointments/medicaments/${id}/`, {
+      const res = await fetch(`/api/appointments/medicaments/${id}/`, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${token}` }
       });

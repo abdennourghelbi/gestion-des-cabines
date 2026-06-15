@@ -27,9 +27,13 @@ export default function CabinetProfile({ user, onUpdate }: CabinetProfileProps) 
   const [formData, setFormData] = useState<UserProfile>(user);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   
+  // Build a URL that works on both dev (Vite proxy → localhost:8000)
+  // and production (Nginx proxies /media/ → Django container).
+  // Django returns paths like "/media/profiles/photo.jpg" or full URLs.
   const getImageUrl = (path: string | undefined) => {
     if (!path) return null;
-    return path.startsWith('http') ? path : `http://localhost:8000${path}`;
+    if (path.startsWith('http')) return path;         // already absolute
+    return path.startsWith('/') ? path : `/${path}`;  // make it root-relative
   };
 
   const [previewUrl, setPreviewUrl] = useState<string | null>(getImageUrl(user.photo_profile));

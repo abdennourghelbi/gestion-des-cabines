@@ -1,11 +1,20 @@
-import { useState, useEffect, Suspense, lazy } from 'react';
+import { useState, useEffect } from 'react';
 import { Toaster } from 'react-hot-toast';
 import type { UserProfile } from './types';
 
-const Signup = lazy(() => import('./components/Signup'));
-const Login = lazy(() => import('./components/Login'));
-const Dashboard = lazy(() => import('./components/Dashboard'));
-const SecretaryDashboard = lazy(() => import('./components/SecretaryDashboard'));
+// ─── Critical shell components: imported eagerly ──────────────────────────────
+// These components own the critical-path CSS (index.css, Login.css,
+// Dashboard.css, SecretaryDashboard.css). Lazy-loading them caused a flash
+// of unstyled content (FOUC) because the CSS chunks were fetched AFTER the
+// first render, leaving the page briefly naked.
+import Login from './components/Login';
+import Signup from './components/Signup';
+import Dashboard from './components/Dashboard';
+import SecretaryDashboard from './components/SecretaryDashboard';
+
+// ─── Heavy inner views: lazy-loaded on demand ────────────────────────────────
+// These are only mounted when the user navigates to their tab, so lazy is safe.
+// (The actual lazy() calls live inside Dashboard.tsx and SecretaryDashboard.tsx)
 
 type ViewState = 'signup' | 'login' | 'dashboard';
 
@@ -50,33 +59,31 @@ function App() {
   return (
     <>
       <Toaster position="top-right" />
-      <Suspense fallback={<div style={{ display: 'flex', height: '100vh', justifyContent: 'center', alignItems: 'center', fontSize: '24px', color: 'var(--primary)' }}>Chargement...</div>}>
-        {view === 'signup' && (
-          <Signup 
-            onSuccess={handleSignupSuccess} 
-            onNavigateToLogin={() => setView('login')} 
+      {view === 'signup' && (
+        <Signup
+          onSuccess={handleSignupSuccess}
+          onNavigateToLogin={() => setView('login')}
+        />
+      )}
+      {view === 'login' && (
+        <Login
+          onSuccess={handleLoginSuccess}
+          onNavigateToSignup={() => setView('signup')}
+        />
+      )}
+      {view === 'dashboard' && user && (
+        user.role === 'SECRETAIRE' ? (
+          <SecretaryDashboard
+            user={user}
+            onLogout={handleLogout}
           />
-        )}
-        {view === 'login' && (
-          <Login 
-            onSuccess={handleLoginSuccess} 
-            onNavigateToSignup={() => setView('signup')} 
+        ) : (
+          <Dashboard
+            user={user}
+            onLogout={handleLogout}
           />
-        )}
-        {view === 'dashboard' && user && (
-          user.role === 'SECRETAIRE' ? (
-            <SecretaryDashboard 
-              user={user} 
-              onLogout={handleLogout} 
-            />
-          ) : (
-            <Dashboard 
-              user={user} 
-              onLogout={handleLogout} 
-            />
-          )
-        )}
-      </Suspense>
+        )
+      )}
     </>
   );
 }

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.git/
+.gitignore
+README.md
+*.log
+src-electron/
+main.cjs
+# We only need source files + package*.json for the build stage

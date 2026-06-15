@@ -62,8 +62,12 @@ class Appointment(models.Model):
 
     class Meta:
         ordering = ["date_rdv", "heure_rdv"]
-        unique_together = ("medecin", "date_rdv", "heure_rdv")
         constraints = [
+            models.UniqueConstraint(
+                fields=["medecin", "date_rdv", "heure_rdv"],
+                condition=~models.Q(statut="ANNULE"),
+                name="unique_active_appointment_slot"
+            ),
             models.UniqueConstraint(
                 fields=["medecin", "date_rdv"],
                 condition=models.Q(statut="EN_CONSULT"),

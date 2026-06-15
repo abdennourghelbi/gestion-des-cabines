@@ -1,0 +1,96 @@
+version: "3.9"
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  Clinix — Architecture LAN 100% Offline
+#
+#  PC Médecin (Serveur) :  docker compose up -d  →  http://localhost
+#  PC Secrétaire (Client): navigateur → http://<IP_DU_MEDECIN>
+#
+#  Volumes persistants :
+#    clinix_postgres_data  → données patients (ne jamais supprimer !)
+#    clinix_media          → photos de profil, fichiers uploadés
+# ══════════════════════════════════════════════════════════════════════════════
+
+services:
+
+  # ── 1. PostgreSQL Database ──────────────────────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    container_name: clinix_db
+    restart: always
+    # Docker Compose lira ces variables et les injectera DIRECTEMENT dans le conteneur
+    env_file:
+      - .env.prod
+    # On supprime le bloc 'environment:' car Docker Compose tentait d'écraser les
+    # variables avec des chaînes vides (car non définies sur l'hôte Windows).
+    volumes:
+      # Named volume = données conservées même après docker compose down
+      - clinix_postgres_data:/var/lib/postgresql/data
+    networks:
+      - clinix_network
+    healthcheck:
+      # L'utilisation du double dollar '$$' empêche Docker Compose d'interpoler
+      # à l'extérieur. Le shell à l'intérieur du conteneur lira ses propres variables.
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── 2. Django + Gunicorn Backend ────────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: clinix_backend
+    restart: always
+    env_file:
+      - .env.prod
+    environment:
+      POSTGRES_HOST: db          # Docker service name, not localhost
+      POSTGRES_PORT: "5432"
+    volumes:
+      # Media files (patient photos) persisted outside the container
+      - clinix_media:/app/media
+    networks:
+      - clinix_network
+    depends_on:
+      db:
+        condition: service_healthy   # wait for PostgreSQL to be ready
+    expose:
+      - "8000"                       # internal only, not published to host
+
+  # ── 3. React + Nginx Frontend ───────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: clinix_frontend
+    restart: always
+    ports:
+      - "80:80"          # Doctor's PC: http://localhost
+                         # Secretary's PC: http://<DOCTOR_LAN_IP>
+    volumes:
+      - clinix_media:/app/media
+    networks:
+      - clinix_network
+    depends_on:
+      - backend
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  VOLUMES — Persistent data storage
+#  WARNING: Never run "docker volume rm clinix_postgres_data" in production!
+# ══════════════════════════════════════════════════════════════════════════════
+volumes:
+  clinix_postgres_data:
+    name: clinix_postgres_data
+  clinix_media:
+    name: clinix_media
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  NETWORK — Internal bridge; backend and db are not exposed to the host
+# ══════════════════════════════════════════════════════════════════════════════
+networks:
+  clinix_network:
+    driver: bridge

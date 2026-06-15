@@ -268,11 +268,11 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
   };
 
   // Change queue status
-  const handleQueueStatusChange = async (queueId: number, nextStatus: 'EN_ATTENTE' | 'PRESENT' | 'EN_CONSULT' | 'TERMINE') => {
+  const handleQueueStatusChange = async (rdvId: number, nextStatus: 'EN_ATTENTE' | 'PRESENT' | 'EN_CONSULT' | 'TERMINE') => {
     try {
       const token = localStorage.getItem('clinix_access_token');
       if (!token) return;
-      await updateQueueStatus(queueId, nextStatus, token);
+      await updateQueueStatus(rdvId, nextStatus, token);
       fetchDoctorQueue();
     } catch (error: any) {
       toast.error(error.message || "Erreur de mise à jour");
@@ -382,7 +382,7 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
             <div className="user-avatar" style={{ overflow: 'hidden' }}>
               {currentUser.photo_profile ? (
                 <img 
-                  src={currentUser.photo_profile.startsWith('http') ? currentUser.photo_profile : `http://localhost:8000${currentUser.photo_profile}`} 
+                  src={currentUser.photo_profile.startsWith('http') ? currentUser.photo_profile : `/media${currentUser.photo_profile.startsWith('/media') ? currentUser.photo_profile.slice(6) : currentUser.photo_profile}`} 
                   alt="Avatar" 
                   style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} 
                 />
@@ -454,7 +454,7 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
                           {user.role === 'SECRETAIRE' && item.etat_actuel === 'PRESENT' && (
                             <button 
                               className="btn btn-primary btn-sm"
-                              onClick={() => handleQueueStatusChange(item.id, 'EN_CONSULT')}
+                              onClick={() => handleQueueStatusChange(item.rdv.id, 'EN_CONSULT')}
                             >
                               Faire entrer
                             </button>

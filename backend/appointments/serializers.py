@@ -41,7 +41,7 @@ class AppointmentSerializer(serializers.ModelSerializer):
                 medecin=medecin,
                 date_rdv=date_rdv,
                 heure_rdv=heure_rdv
-            ).exists()
+            ).exclude(statut='ANNULE').exists()
             if conflict:
                 raise serializers.ValidationError({
                     "heure_rdv": [

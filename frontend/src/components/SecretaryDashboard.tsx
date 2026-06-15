@@ -193,15 +193,15 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
     }
   };
 
-  const handleQueueStatusChange = async (queueId: number, nextStatus: 'EN_ATTENTE' | 'PRESENT' | 'EN_CONSULT' | 'TERMINE') => {
+  const handleQueueStatusChange = async (rdvId: number, nextStatus: 'EN_ATTENTE' | 'PRESENT' | 'EN_CONSULT' | 'TERMINE') => {
     try {
       const token = localStorage.getItem('clinix_access_token');
       if (!token) return;
 
-      await updateQueueStatus(queueId, nextStatus, token);
+      await updateQueueStatus(rdvId, nextStatus, token);
 
       setQueueList(prev => prev.map(q => {
-        if (q.id === queueId) {
+        if (q.rdv.id === rdvId) {
           return { ...q, etat_actuel: nextStatus };
         }
         return q;
@@ -540,7 +540,7 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                                   {item.etat_actuel === 'EN_ATTENTE' && (
                                     <button
                                       className="btn btn-primary btn-sm"
-                                      onClick={() => handleQueueStatusChange(item.id, 'PRESENT')}
+                                      onClick={() => handleQueueStatusChange(item.rdv.id, 'PRESENT')}
                                     >
                                       Patient Arrivé
                                     </button>
@@ -548,7 +548,7 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                                   {item.etat_actuel === 'PRESENT' && (
                                     <button
                                       className="btn btn-success btn-sm"
-                                      onClick={() => handleQueueStatusChange(item.id, 'EN_CONSULT')}
+                                      onClick={() => handleQueueStatusChange(item.rdv.id, 'EN_CONSULT')}
                                     >
                                       Faire entrer
                                     </button>

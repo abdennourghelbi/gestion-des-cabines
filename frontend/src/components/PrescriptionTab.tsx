@@ -76,7 +76,7 @@ export default function PrescriptionTab({
     try {
       const token = localStorage.getItem('clinix_access_token');
       if (!token) return;
-      const res = await fetch(`http://localhost:8000/api/appointments/patients/${patientId}/ordonnances/`, {
+      const res = await fetch(`/api/appointments/patients/${patientId}/ordonnances/`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -92,7 +92,7 @@ export default function PrescriptionTab({
     try {
       const token = localStorage.getItem('clinix_access_token');
       if (!token) return;
-      const res = await fetch('http://localhost:8000/api/appointments/medicaments/', {
+      const res = await fetch('/api/appointments/medicaments/', {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -142,7 +142,7 @@ export default function PrescriptionTab({
     try {
       const token = localStorage.getItem('clinix_access_token');
       if (!token) return;
-      const res = await fetch(`http://localhost:8000/api/appointments/patients/${patientId}/ordonnances/`, {
+      const res = await fetch(`/api/appointments/patients/${patientId}/ordonnances/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
