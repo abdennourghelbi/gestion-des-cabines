@@ -205,8 +205,21 @@ export const getFinanceReport = async (token: string, dateFrom: string, dateTo: 
   return response.json();
 };
 
-export const getActivityLogs = async (token: string) => {
-  const response = await fetch(`${API_BASE_URL}/users/activity-logs/`, {
+export const getActivityLogs = async (
+  token: string,
+  page: number = 1,
+  search: string = '',
+  action_type: string = 'ALL',
+  date: string = '',
+  month: string = ''
+) => {
+  const params = new URLSearchParams({ page: page.toString() });
+  if (search) params.append('search', search);
+  if (action_type && action_type !== 'ALL') params.append('action_type', action_type);
+  if (date) params.append('date', date);
+  if (month) params.append('month', month);
+
+  const response = await fetch(`${API_BASE_URL}/users/activity-logs/?${params.toString()}`, {
     method: 'GET',
     headers: getHeaders(token),
   });

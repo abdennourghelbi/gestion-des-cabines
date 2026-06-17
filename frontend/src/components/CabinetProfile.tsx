@@ -57,10 +57,16 @@ export default function CabinetProfile({ user, onUpdate }: CabinetProfileProps) 
       const token = localStorage.getItem('clinix_access_token');
       if (!token) throw new Error("Non authentifié");
       
+      // Champs autorisés par le ProfileUpdateSerializer côté backend
+      const allowedFields: (keyof UserProfile)[] = [
+        'first_name', 'last_name', 'email', 'telephone',
+        'specialite', 'nom_cabinet', 'adresse_cabinet', 'tarif_consultation'
+      ];
       const payload = new FormData();
-      Object.keys(formData).forEach(key => {
-        if (key !== 'photo_profile' && formData[key as keyof UserProfile] !== undefined) {
-          payload.append(key, formData[key as keyof UserProfile] as string);
+      allowedFields.forEach(key => {
+        const value = formData[key];
+        if (value !== undefined && value !== null) {
+          payload.append(key, value as string);
         }
       });
       if (photoFile) {

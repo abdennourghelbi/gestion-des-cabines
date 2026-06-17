@@ -176,7 +176,7 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
   const [showDepenseModal, setShowDepenseModal] = useState(false);
   const [targetMonth, setTargetMonth] = useState(new Date().getMonth() + 1);
   const [targetYear, setTargetYear] = useState(new Date().getFullYear());
-  const [depenseForm, setDepenseForm] = useState({ titre: '', categorie: 'PROTHESISTE', montant: '' });
+  const [depenseForm, setDepenseForm] = useState({ titre: '', categorie: 'LOYER', montant: '' });
   const [activeChartTab, setActiveChartTab] = useState<'evolution' | 'comparison' | 'profit' | 'distribution'>('evolution');
 
   // ── Report state ──
@@ -250,7 +250,7 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
       if (!token) return;
       await createDepense({ titre: depenseForm.titre, categorie: depenseForm.categorie, montant: parseFloat(depenseForm.montant) }, token);
       setShowDepenseModal(false);
-      setDepenseForm({ titre: '', categorie: 'PROTHESISTE', montant: '' });
+      setDepenseForm({ titre: '', categorie: 'LOYER', montant: '' });
       fetchData(true);
     } catch {
       toast.error("Erreur lors de l'ajout de la dépense.");
@@ -615,9 +615,9 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
                     <td style={{ padding: '12px 14px', fontSize: 13, color: '#64748b' }}>{d.date}</td>
                     <td style={{ padding: '12px 14px' }}>
                       <span className="badge-pill" style={{
-                        background: d.categorie === 'PROTHESISTE' ? '#ede9fe' : d.categorie === 'MATERIEL' ? '#dbeafe' : d.categorie === 'LOYERS_FACTURES' ? '#fef3c7' : '#f1f5f9',
-                        color: d.categorie === 'PROTHESISTE' ? '#7c3aed' : d.categorie === 'MATERIEL' ? '#2563eb' : d.categorie === 'LOYERS_FACTURES' ? '#d97706' : '#475569',
-                      }}>{d.categorie.replace('_', ' ')}</span>
+                        background: d.categorie === 'LOYER' ? '#fef3c7' : d.categorie === 'FACTURES_ABONNEMENTS' ? '#e0f2fe' : d.categorie === 'SALAIRES_REMUNERATIONS' ? '#dcfce7' : d.categorie === 'PROTHESISTE' ? '#ede9fe' : d.categorie === 'MATERIEL_CONSOMMABLES' ? '#dbeafe' : d.categorie === 'IMPOTS_TAXES_COMPTABILITE' ? '#fce7f3' : '#f1f5f9',
+                        color: d.categorie === 'LOYER' ? '#d97706' : d.categorie === 'FACTURES_ABONNEMENTS' ? '#0284c7' : d.categorie === 'SALAIRES_REMUNERATIONS' ? '#16a34a' : d.categorie === 'PROTHESISTE' ? '#7c3aed' : d.categorie === 'MATERIEL_CONSOMMABLES' ? '#2563eb' : d.categorie === 'IMPOTS_TAXES_COMPTABILITE' ? '#db2777' : '#475569',
+                      }}>{d.categorie.replace(/_/g, ' ')}</span>
                     </td>
                     <td style={{ padding: '12px 14px', fontSize: 13, fontWeight: 600, color: '#1e293b' }}>{d.titre}</td>
                     <td style={{ padding: '12px 14px', fontSize: 14, fontWeight: 800, color: '#ef4444' }}>{fmt(d.montant)}</td>
@@ -863,9 +863,12 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
                   onChange={e => setDepenseForm({ ...depenseForm, categorie: e.target.value })}
                   style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1.5px solid #e2e8f0', fontSize: 13, fontWeight: 600, color: '#0f172a', outline: 'none', appearance: 'none', background: 'white' }}
                 >
-                  <option value="PROTHESISTE">Prothésiste</option>
-                  <option value="MATERIEL">Matériel / Consommables</option>
-                  <option value="LOYERS_FACTURES">Loyers / Factures</option>
+                  <option value="LOYER">Loyer</option>
+                  <option value="FACTURES_ABONNEMENTS">Factures et Abonnements</option>
+                  <option value="SALAIRES_REMUNERATIONS">Salaires et Rémunérations</option>
+                  <option value="PROTHESISTE">Prothésiste / Laboratoire</option>
+                  <option value="MATERIEL_CONSOMMABLES">Matériel et Consommables Médicaux</option>
+                  <option value="IMPOTS_TAXES_COMPTABILITE">Impôts, Taxes et Comptabilité</option>
                   <option value="AUTRES">Autres</option>
                 </select>
               </div>

@@ -1,12 +1,20 @@
-from rest_framework import status
+from rest_framework import status, generics
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework.permissions import AllowAny
-from rest_framework.permissions import IsAuthenticated
-from .serializers import CustomTokenObtainPairSerializer, RegisterMedecinSerializer, RegisterSecretaireSerializer, ProfileUpdateSerializer
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.pagination import PageNumberPagination
 from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework.parsers import MultiPartParser, FormParser
-from .models import Medecin, Secretaire
+from django.db.models import Q
+from .models import Medecin, Secretaire, ActivityLog
+from .serializers import (
+    CustomTokenObtainPairSerializer,
+    RegisterMedecinSerializer,
+    RegisterSecretaireSerializer,
+    ProfileUpdateSerializer,
+    ActivityLogSerializer,
+)
+
 class RegisterMedecinView(APIView):
     permission_classes = [AllowAny] # أي واحد يقدر يدخل لهاد الرابط باش يسجل حساب جديد
 
@@ -88,33 +96,56 @@ class AddSecretaireView(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
-class ActivityLogListView(APIView):
+class StandardResultsSetPagination(PageNumberPagination):
+    page_size = 20
+    page_size_query_param = 'page_size'
+    max_page_size = 100
+
+class ActivityLogListView(generics.ListAPIView):
     permission_classes = [IsAuthenticated]
+    serializer_class = ActivityLogSerializer
+    pagination_class = StandardResultsSetPagination
 
-    def get(self, request):
-        if request.user.role != 'MEDECIN':
-            return Response({"error": "Accès réservé aux médecins."}, status=status.HTTP_403_FORBIDDEN)
+    def get_queryset(self):
+        user = self.request.user
+        if user.role != 'MEDECIN':
+            # Instead of returning a Response directly, we return an empty queryset. 
+            # In a real app we might raise PermissionDenied, but returning none is safer here.
+            return ActivityLog.objects.none()
 
-        # Get logs for this doctor
-        from .models import ActivityLog
-        logs = ActivityLog.objects.filter(medecin=request.user).select_related('user')
+        queryset = ActivityLog.objects.filter(medecin=user).select_related('user').order_by('-created_at')
+
+        # Filters
+        action_type = self.request.query_params.get('action_type', None)
+        date = self.request.query_params.get('date', None)
+        month = self.request.query_params.get('month', None)
+        search = self.request.query_params.get('search', None)
+
+        if action_type and action_type != 'ALL':
+            queryset = queryset.filter(action_type=action_type)
         
-        # Limit to last 200 logs for performance
-        logs = logs.order_by('-created_at')[:200]
+        if date:
+            # Format: YYYY-MM-DD
+            queryset = queryset.filter(created_at__date=date)
+            
+        if month:
+            # Format: YYYY-MM
+            try:
+                y, m = month.split('-')
+                queryset = queryset.filter(created_at__year=y, created_at__month=m)
+            except ValueError:
+                pass
+                
+        if search:
+            queryset = queryset.filter(
+                Q(description__icontains=search) |
+                Q(user__first_name__icontains=search) |
+                Q(user__last_name__icontains=search) |
+                Q(user__email__icontains=search) |
+                Q(target_model__icontains=search)
+            )
 
-        data = [
-            {
-                "id": log.id,
-                "user": f"{log.user.first_name} {log.user.last_name}" if log.user.first_name else log.user.email,
-                "user_role": log.user.role,
-                "action_type": log.action_type,
-                "target_model": log.target_model,
-                "description": log.description,
-                "created_at": log.created_at.strftime('%Y-%m-%d %H:%M:%S'),
-            }
-            for log in logs
-        ]
-        return Response(data, status=status.HTTP_200_OK)
+        return queryset
 
 
 class SecretaireStatsView(APIView):

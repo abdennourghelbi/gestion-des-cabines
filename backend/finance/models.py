@@ -5,9 +5,12 @@ from appointments.models import Appointment
 
 class Depense(models.Model):
     CATEGORIE_CHOICES = [
-        ('PROTHESISTE', 'Prothésiste'),
-        ('MATERIEL', 'Matériel/Consommables'),
-        ('LOYERS_FACTURES', 'Loyers/Factures'),
+        ('LOYER', 'Loyer'),
+        ('FACTURES_ABONNEMENTS', 'Factures et Abonnements'),
+        ('SALAIRES_REMUNERATIONS', 'Salaires et Rémunérations'),
+        ('PROTHESISTE', 'Prothésiste / Laboratoire'),
+        ('MATERIEL_CONSOMMABLES', 'Matériel et Consommables Médicaux'),
+        ('IMPOTS_TAXES_COMPTABILITE', 'Impôts, Taxes et Comptabilité'),
         ('AUTRES', 'Autres'),
     ]
 

@@ -48,7 +48,7 @@ export default function FinanceDashboard({ userRole }: { userRole: string }) {
   // Depense form state
   const [depenseForm, setDepenseForm] = useState({
     titre: '',
-    categorie: 'PROTHESISTE',
+    categorie: 'LOYER',
     montant: ''
   });
 
@@ -97,7 +97,7 @@ export default function FinanceDashboard({ userRole }: { userRole: string }) {
         montant: parseFloat(depenseForm.montant)
       }, token);
       setShowDepenseModal(false);
-      setDepenseForm({ titre: '', categorie: 'PROTHESISTE', montant: '' });
+      setDepenseForm({ titre: '', categorie: 'LOYER', montant: '' });
       fetchData();
     } catch (err) {
       toast.error("Erreur lors de l'ajout de la dépense.");
@@ -317,9 +317,12 @@ export default function FinanceDashboard({ userRole }: { userRole: string }) {
                     value={depenseForm.categorie}
                     onChange={e => setDepenseForm({...depenseForm, categorie: e.target.value})}
                   >
-                    <option value="PROTHESISTE">Prothésiste</option>
-                    <option value="MATERIEL">Matériel/Consommables</option>
-                    <option value="LOYERS_FACTURES">Loyers/Factures</option>
+                    <option value="LOYER">Loyer</option>
+                    <option value="FACTURES_ABONNEMENTS">Factures et Abonnements</option>
+                    <option value="SALAIRES_REMUNERATIONS">Salaires et Rémunérations</option>
+                    <option value="PROTHESISTE">Prothésiste / Laboratoire</option>
+                    <option value="MATERIEL_CONSOMMABLES">Matériel et Consommables Médicaux</option>
+                    <option value="IMPOTS_TAXES_COMPTABILITE">Impôts, Taxes et Comptabilité</option>
                     <option value="AUTRES">Autres</option>
                   </select>
                 </div>
@@ -412,9 +415,12 @@ export default function FinanceDashboard({ userRole }: { userRole: string }) {
                     value={depenseForm.categorie}
                     onChange={e => setDepenseForm({...depenseForm, categorie: e.target.value})}
                   >
-                    <option value="PROTHESISTE">Prothésiste</option>
-                    <option value="MATERIEL">Matériel/Consommables</option>
-                    <option value="LOYERS_FACTURES">Loyers/Factures</option>
+                    <option value="LOYER">Loyer</option>
+                    <option value="FACTURES_ABONNEMENTS">Factures et Abonnements</option>
+                    <option value="SALAIRES_REMUNERATIONS">Salaires et Rémunérations</option>
+                    <option value="PROTHESISTE">Prothésiste / Laboratoire</option>
+                    <option value="MATERIEL_CONSOMMABLES">Matériel et Consommables Médicaux</option>
+                    <option value="IMPOTS_TAXES_COMPTABILITE">Impôts, Taxes et Comptabilité</option>
                     <option value="AUTRES">Autres</option>
                   </select>
                 </div>

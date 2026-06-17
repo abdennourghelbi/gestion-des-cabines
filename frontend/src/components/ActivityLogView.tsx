@@ -46,6 +46,24 @@ export default function ActivityLogView() {
   const [filterDate, setFilterDate] = useState<string>('');
   const [filterMonth, setFilterMonth] = useState<string>('');
 
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+
+  // Debounce search
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+      setCurrentPage(1);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  // Reset page when filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [filterAction, filterDate, filterMonth]);
+
   const fetchData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     else setRefreshing(true);
@@ -53,10 +71,17 @@ export default function ActivityLogView() {
       const token = localStorage.getItem('clinix_access_token');
       if (!token) return;
       const [logsData, statsData] = await Promise.all([
-        getActivityLogs(token),
+        getActivityLogs(token, currentPage, debouncedSearch, filterAction, filterDate, filterMonth),
         getSecretaireStats(token)
       ]);
-      setLogs(logsData);
+      
+      if (logsData && logsData.results !== undefined) {
+        setLogs(logsData.results);
+        setTotalPages(Math.ceil((logsData.count || 0) / 20) || 1);
+      } else {
+        setLogs(logsData || []);
+        setTotalPages(1);
+      }
       setStats(statsData);
     } catch (e) {
       console.error("Erreur lors de la récupération de la traçabilité", e);
@@ -64,22 +89,11 @@ export default function ActivityLogView() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [currentPage, debouncedSearch, filterAction, filterDate, filterMonth]);
 
   useEffect(() => {
     fetchData();
   }, [fetchData]);
-
-  // Filter & Search logic
-  const filteredLogs = logs.filter(log => {
-    const matchesAction = filterAction === 'ALL' || log.action_type === filterAction;
-    const matchesDate = filterDate ? log.created_at.startsWith(filterDate) : true;
-    const matchesMonth = filterMonth ? log.created_at.startsWith(filterMonth) : true;
-    const matchesSearch = log.description.toLowerCase().includes(search.toLowerCase()) ||
-                          log.user.toLowerCase().includes(search.toLowerCase()) ||
-                          log.target_model.toLowerCase().includes(search.toLowerCase());
-    return matchesAction && matchesDate && matchesMonth && matchesSearch;
-  });
 
   const getActionIcon = (action: string) => {
     switch (action) {
@@ -277,14 +291,14 @@ export default function ActivityLogView() {
         </div>
 
         {/* Logs Timeline */}
-        {filteredLogs.length === 0 ? (
+        {logs.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '50px 0', color: '#94a3b8' }}>
             <Activity size={40} style={{ opacity: 0.3, marginBottom: 12 }} />
             <p style={{ margin: 0 }}>Aucun journal d'activité ne correspond à vos critères.</p>
           </div>
         ) : (
           <div className="timeline-container">
-            {filteredLogs.map(log => {
+            {logs.map(log => {
               const badge = getActionBadgeStyle(log.action_type);
               return (
                 <div key={log.id} className="timeline-item">
@@ -316,6 +330,31 @@ export default function ActivityLogView() {
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {/* Pagination Controls */}
+        {totalPages > 1 && (
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 16, marginTop: 24, paddingTop: 16, borderTop: '1px solid #f1f5f9' }}>
+            <button 
+              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+              disabled={currentPage === 1}
+              style={{ padding: '8px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', background: currentPage === 1 ? '#f8fafc' : 'white', color: currentPage === 1 ? '#cbd5e1' : '#475569', cursor: currentPage === 1 ? 'not-allowed' : 'pointer', fontWeight: 600, fontSize: 13, transition: 'all 0.2s' }}
+            >
+              Précédent
+            </button>
+            
+            <span style={{ fontSize: 13, fontWeight: 600, color: '#64748b' }}>
+              Page {currentPage} sur {totalPages}
+            </span>
+            
+            <button 
+              onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+              disabled={currentPage === totalPages}
+              style={{ padding: '8px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', background: currentPage === totalPages ? '#f8fafc' : 'white', color: currentPage === totalPages ? '#cbd5e1' : '#475569', cursor: currentPage === totalPages ? 'not-allowed' : 'pointer', fontWeight: 600, fontSize: 13, transition: 'all 0.2s' }}
+            >
+              Suivant
+            </button>
           </div>
         )}
       </div>

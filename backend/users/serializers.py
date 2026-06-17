@@ -1,15 +1,15 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
-from .models import Medecin, Secretaire
+from .models import Medecin, Secretaire, ActivityLog
 
 User = get_user_model()
 
 class ProfileUpdateSerializer(serializers.ModelSerializer):
-    first_name = serializers.CharField(source='user.first_name', required=False)
-    last_name = serializers.CharField(source='user.last_name', required=False)
-    email = serializers.EmailField(source='user.email', required=False)
-    telephone = serializers.CharField(source='user.telephone', required=False)
+    first_name = serializers.CharField(source='user.first_name', required=False, allow_blank=True)
+    last_name  = serializers.CharField(source='user.last_name',  required=False, allow_blank=True)
+    email      = serializers.EmailField(source='user.email',      required=False)
+    telephone  = serializers.CharField(source='user.telephone',  required=False, allow_blank=True)
 
     class Meta:
         model = Medecin
@@ -17,6 +17,13 @@ class ProfileUpdateSerializer(serializers.ModelSerializer):
             'first_name', 'last_name', 'email', 'telephone',
             'specialite', 'nom_cabinet', 'adresse_cabinet', 'tarif_consultation', 'photo_profile'
         ]
+        extra_kwargs = {
+            'specialite':         {'required': False, 'allow_blank': True},
+            'nom_cabinet':        {'required': False, 'allow_blank': True},
+            'adresse_cabinet':    {'required': False, 'allow_blank': True},
+            'tarif_consultation': {'required': False},
+            'photo_profile':      {'required': False},
+        }
 
     def update(self, instance, validated_data):
         user_data = validated_data.pop('user', {})
@@ -163,3 +170,16 @@ class RegisterSecretaireSerializer(serializers.ModelSerializer):
         )
 
         return user
+
+
+class ActivityLogSerializer(serializers.ModelSerializer):
+    user = serializers.SerializerMethodField()
+    user_role = serializers.CharField(source='user.role', read_only=True)
+    created_at = serializers.DateTimeField(format='%Y-%m-%d %H:%M:%S', read_only=True)
+
+    class Meta:
+        model = ActivityLog
+        fields = ['id', 'user', 'user_role', 'action_type', 'target_model', 'description', 'created_at']
+
+    def get_user(self, obj):
+        return f'{obj.user.first_name} {obj.user.last_name}' if obj.user.first_name else obj.user.email
