@@ -126,7 +126,20 @@ export default function MedicamentCatalog() {
                       <td>{med.forme || '—'}</td>
                       <td>{med.dosage || '—'}</td>
                       <td className="text-right">
-                        <button className="btn btn-icon-only text-danger" onClick={() => triggerDelete(med.id)}>
+                        <button
+                          onClick={() => triggerDelete(med.id)}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            cursor: 'pointer',
+                            color: '#e74c3c',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            padding: '4px',
+                            borderRadius: '4px',
+                          }}
+                        >
                           <Trash2 size={16} />
                         </button>
                       </td>

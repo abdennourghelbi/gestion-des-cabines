@@ -14,6 +14,8 @@ from .views import (
     CalendarDataView,       # الرابط الجديد للتقويم
     MedicamentListCreateView,
     MedicamentDeleteView,
+    AnalyseListCreateView,
+    AnalyseDeleteView,
     OrdonnanceCreateListView,
     ConsultationListCreateView,
     ConsultationUpdateView
@@ -40,6 +42,11 @@ urlpatterns = [
     # دليل الأدوية والوصفات الطبية:
     path('medicaments/', MedicamentListCreateView.as_view(), name='medicament-list-create'),
     path('medicaments/<int:pk>/', MedicamentDeleteView.as_view(), name='medicament-delete'),
+    
+    # دليل التحاليل:
+    path('analyses/', AnalyseListCreateView.as_view(), name='analyse-list-create'),
+    path('analyses/<int:pk>/', AnalyseDeleteView.as_view(), name='analyse-delete'),
+    
     path('patients/<int:patient_id>/ordonnances/', OrdonnanceCreateListView.as_view(), name='ordonnance-list-create'),
     
     # الاستشارات:

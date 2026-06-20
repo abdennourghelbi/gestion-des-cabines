@@ -36,7 +36,10 @@ class ProfileUpdateView(APIView):
 
     def get(self, request):
         if hasattr(request.user, 'medecin_profile'):
-            serializer = ProfileUpdateSerializer(request.user.medecin_profile)
+            serializer = ProfileUpdateSerializer(
+                request.user.medecin_profile,
+                context={'request': request}
+            )
             return Response(serializer.data)
         return Response({"error": "Profile non trouvé"}, status=404)
 

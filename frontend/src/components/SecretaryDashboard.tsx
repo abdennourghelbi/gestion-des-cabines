@@ -169,7 +169,7 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
       };
 
       await createRendezVous(payload, token);
-      toast.error('Rendez-vous enregistré avec succès !');
+      toast.success('Rendez-vous enregistré avec succès !');
       setShowBookModal(false);
 
       // Reset form
@@ -228,7 +228,7 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
       if (!token) return;
 
       await cancelRendezVous(id, token);
-      toast.error('Rendez-vous annulé avec succès !');
+      toast.success('Rendez-vous annulé avec succès !');
       fetchData();
     } catch (error) {
       console.error("Error cancelling appointment:", error);
@@ -258,7 +258,7 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
 
       await reportRendezVous(reportingRdv.id, payload, token);
       setReportingRdv(null);
-      toast.error('Rendez-vous reporté avec succès !');
+      toast.success('Rendez-vous reporté avec succès !');
       fetchData();
     } catch (error) {
       console.error("Error reporting appointment:", error);
@@ -282,7 +282,7 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
 
       const amt = payMontantVerse ? Number(payMontantVerse) : undefined;
       await payAppointment(selectedPayAppt.id, token, payPaymentMethod, amt);
-      toast.error('Paiement validé avec succès !');
+      toast.success('Paiement validé avec succès !');
       setSelectedPayAppt(null);
       fetchData(); // Refresh data to move it to transactions
     } catch (error) {
@@ -330,24 +330,36 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
   const todayStr = new Date().toISOString().split('T')[0];
 
   const filteredPayments = (financeData?.transactions || []).filter(pay => {
-    const matchesName = pay.patient ? pay.patient.toLowerCase().includes(finSearchName.toLowerCase()) : false;
-    if (!matchesName) return false;
+    // Name filter: only apply if the user typed something
+    if (finSearchName.trim()) {
+      const nameMatch = pay.patient
+        ? pay.patient.toLowerCase().includes(finSearchName.toLowerCase())
+        : false;
+      if (!nameMatch) return false;
+    }
 
-    const payDate = pay.date ? pay.date.substring(0, 10) : '';
+    // Time filter using the ISO date field from backend
+    const payDateStr = pay.date_iso || (pay.date ? pay.date.substring(0, 10) : '');
+    if (!payDateStr) return finTimeFilter === 'all';
 
     if (finTimeFilter === 'today') {
-      return payDate === todayStr;
+      return payDateStr === todayStr;
     } else if (finTimeFilter === 'week') {
-      const limitDate = new Date();
-      limitDate.setDate(limitDate.getDate() - 7);
-      const limitStr = limitDate.toISOString().split('T')[0];
-      return payDate >= limitStr;
+      // Current calendar week: Monday to today
+      const now = new Date();
+      const dayOfWeek = now.getDay(); // 0=Sun, 1=Mon ...
+      const daysToMon = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+      const weekStart = new Date(now);
+      weekStart.setDate(now.getDate() - daysToMon);
+      const weekStartStr = weekStart.toISOString().split('T')[0];
+      return payDateStr >= weekStartStr;
     } else if (finTimeFilter === 'month') {
-      const limitDate = new Date();
-      limitDate.setDate(limitDate.getDate() - 30);
-      const limitStr = limitDate.toISOString().split('T')[0];
-      return payDate >= limitStr;
+      // Current calendar month
+      const now = new Date();
+      const monthStartStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+      return payDateStr >= monthStartStr;
     }
+    // 'all' — show everything
     return true;
   });
 

@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Dental Prescription - Clinical Precision</title>
+<!-- Tailwind CSS v3 CDN -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            'brand': '#0ea5e9',
+            'surface': '#f8f9ff',
+          },
+          fontFamily: {
+            'inter': ['Inter', 'sans-serif'],
+          },
+          borderRadius: {
+            'custom': '4px',
+          }
+        }
+      }
+    }
+  </script>
+<style data-purpose="layout">
+    body {
+      background-color: #f0f2f5;
+      font-family: 'Inter', sans-serif;
+    }
+    .prescription-container {
+      width: 100%;
+      max-width: 600px;
+      margin: 0 auto;
+      background: #ffffff;
+      min-height: 100vh;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .watermark {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      opacity: 0.05;
+      pointer-events: none;
+      z-index: 0;
+      width: 70%;
+    }
+  </style>
+<style data-purpose="typography">
+    .clinic-title {
+      font-weight: 700;
+      color: #0ea5e9;
+      font-size: 1.5rem;
+    }
+    .doctor-name {
+      font-weight: 700;
+      color: #1e293b;
+      text-transform: uppercase;
+    }
+    .label-text {
+      font-weight: 600;
+      color: #475569;
+    }
+  </style>
+</head>
+<body class="bg-gray-100">
+<!-- BEGIN: PrescriptionContainer -->
+<main class="prescription-container shadow-xl">
+<!-- Watermark Image -->
+<img alt="Tooth Watermark" class="watermark" data-purpose="watermark-image" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCKfweeM3-lbprebGm_eNfuZW9uFjI6_JS6ylDM9QeVxf-tTaBPI2JzjZp9OroH_PIqovK8MzOlniPiBvCIFVM8CzQim2k-jxzYNMvZK5N0kHGUbsWrVK7tCy7w7v2ICe-zV085ElUIxr4Uk4FMzr0r44fpdptsH6eqsXSrJayecQm7WOOJf8GKop4FXczSZd5mV-X8VSaZFhEGMpb55zNo09Ginnb2_A4Z0cIrDXdhrjMHK_XaMFSy6oS_J--r2Px6SkfpnQ3OIvo"/>
+<!-- BEGIN: MainHeader -->
+<header class="p-6 relative z-10">
+<div class="flex justify-between items-start">
+<!-- Clinic Identity -->
+<div data-purpose="clinic-info">
+<div class="flex items-center gap-2 mb-1">
+<svg class="w-8 h-8 text-brand" fill="currentColor" viewbox="0 0 24 24">
+<path d="M12 2C8.69 2 6 4.69 6 8c0 3.31 2.69 6 6 6s6-2.69 6-6c0-3.31-2.69-6-6-6zm0 10c-2.21 0-4-1.79-4-4s1.79-4 4-4 4 1.79 4 4-1.79 4-4 4zm7 9h-2v-1c0-1.66-1.34-3-3-3H10c-1.66 0-3 1.34-3 3v1H5v-1c0-2.76 2.24-5 5-5h4c2.76 0 5 2.24 5 5v1z"></path>
+</svg>
+<h1 class="clinic-title">Dental Clinic</h1>
+</div>
+<p class="text-xs text-brand font-medium mb-3">Tooth Pain Sensation Care</p>
+<div class="space-y-1 text-[11px] text-gray-600">
+<div class="flex items-center gap-2">
+<svg class="w-3 h-3" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+<span>02-1234567, +880-123456789</span>
+</div>
+<div class="flex items-center gap-2">
+<svg class="w-3 h-3" fill="none" stroke="currentColor" viewbox="0 0 24 24"><path d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path><path d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+<span>201, Down town Street, on NEWYORK CITY</span>
+</div>
+</div>
+</div>
+<!-- Doctor Details -->
+<div class="text-right" data-purpose="doctor-info">
+<h2 class="doctor-name text-sm">DR. NAME SURNAME</h2>
+<p class="text-[10px] font-bold text-gray-700">DENTAL SURGEON, MPH</p>
+<p class="text-[10px] text-gray-500">Medical officer, Dept.of</p>
+<p class="text-[10px] text-gray-500">Oral Medicine</p>
+</div>
+</div>
+<!-- Pulse Line Visual -->
+<div class="mt-6 flex items-center gap-0 overflow-hidden" data-purpose="pulse-divider">
+<div class="h-[2px] bg-sky-200 flex-grow"></div>
+<svg class="w-24 h-8 text-brand" fill="none" stroke="currentColor" stroke-width="2" viewbox="0 0 100 40">
+<path d="M0 20 L20 20 L25 10 L35 30 L45 5 L55 35 L65 20 L100 20"></path>
+</svg>
+<div class="h-[2px] bg-sky-200 flex-grow"></div>
+</div>
+</header>
+<!-- END: MainHeader -->
+<!-- BEGIN: PatientInfo -->
+<section class="px-6 py-4 space-y-4 relative z-10" data-purpose="patient-details">
+<div class="grid grid-cols-12 gap-4 items-center">
+<label class="col-span-2 label-text text-sm">Name:</label>
+<div class="col-span-10 border-b border-dotted border-gray-400 h-6"></div>
+</div>
+<div class="grid grid-cols-12 gap-4 items-center">
+<div class="col-span-6 flex items-center gap-2">
+<label class="label-text text-sm">Age:</label>
+<div class="flex-grow border-b border-dotted border-gray-400 h-6"></div>
+</div>
+<div class="col-span-6 flex items-center gap-4">
+<label class="label-text text-sm">Sex:</label>
+<div class="flex items-center gap-4">
+<div class="flex items-center gap-1">
+<div class="w-5 h-5 border border-gray-400 flex items-center justify-center font-bold text-xs">M</div>
+</div>
+<div class="flex items-center gap-1">
+<div class="w-5 h-5 border border-gray-400 flex items-center justify-center font-bold text-xs">F</div>
+</div>
+</div>
+</div>
+</div>
+<div class="grid grid-cols-12 gap-4 items-start">
+<label class="col-span-2 label-text text-sm pt-1">Adv:</label>
+<div class="col-span-10 space-y-4">
+<div class="border-b border-dotted border-gray-400 h-6"></div>
+</div>
+</div>
+</section>
+<!-- END: PatientInfo -->
+<!-- BEGIN: PrescriptionBody -->
+<section class="flex-grow px-8 py-10 relative z-10" data-purpose="medical-content">
+<div class="space-y-8">
+<div>
+<h3 class="text-brand font-bold italic text-xl mb-4">Rx</h3>
+<div class="space-y-6">
+<!-- Mock prescriptions -->
+<div class="h-8 border-b border-gray-100"></div>
+<div class="h-8 border-b border-gray-100"></div>
+<div class="h-8 border-b border-gray-100"></div>
+<div class="h-8 border-b border-gray-100"></div>
+</div>
+</div>
+<div>
+<h3 class="text-gray-400 font-bold text-xs uppercase tracking-widest mb-4">Analyses / Notes</h3>
+<div class="space-y-6">
+<div class="h-8 border-b border-gray-100"></div>
+<div class="h-8 border-b border-gray-100"></div>
+</div>
+</div>
+</div>
+</section>
+<!-- END: PrescriptionBody -->
+<!-- BEGIN: FooterSignatures -->
+<section class="px-8 py-10 grid grid-cols-2 gap-12 relative z-10" data-purpose="signature-area">
+<div class="text-center">
+<div class="border-t-2 border-gray-800 w-full mb-2"></div>
+<span class="text-sm font-bold text-gray-800 tracking-widest">DATE</span>
+</div>
+<div class="text-center">
+<div class="border-t-2 border-gray-800 w-full mb-2"></div>
+<span class="text-sm font-bold text-gray-800 tracking-widest">SIGNATURE</span>
+</div>
+</section>
+<!-- END: FooterSignatures -->
+<!-- BEGIN: BottomBar -->
+<footer class="mt-auto" data-purpose="footer-bar">
+<div class="h-1 bg-sky-200"></div>
+<div class="bg-brand text-white px-6 py-3 flex flex-col md:flex-row justify-between items-center gap-3 text-[10px]">
+<div class="flex gap-4">
+<span>www.doctorclinic.com</span>
+<span class="opacity-60">|</span>
+<span>contact@dentalclinic.com</span>
+</div>
+<div class="flex items-center gap-3">
+<span class="font-medium">Follow Us:</span>
+<div class="flex gap-2">
+<!-- Social Icons (Placeholder styles) -->
+<div class="w-4 h-4 bg-white/20 rounded-full flex items-center justify-center">f</div>
+<div class="w-4 h-4 bg-white/20 rounded-full flex items-center justify-center">t</div>
+<div class="w-4 h-4 bg-white/20 rounded-full flex items-center justify-center">i</div>
+</div>
+</div>
+</div>
+<div class="text-center py-1 bg-gray-50 text-[8px] text-gray-400">
+        Made with Clinical Precision System
+      </div>
+</footer>
+<!-- END: BottomBar -->
+</main>
+<!-- END: PrescriptionContainer -->
+</body></html>

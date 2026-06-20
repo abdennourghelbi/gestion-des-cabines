@@ -5,10 +5,11 @@ from rest_framework.permissions import IsAuthenticated
 from django.db.models import F, Sum
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
-from .models import Appointment, LiveQueue, Patient, Medicament, Ordonnance
+from .models import Appointment, LiveQueue, Patient, Medicament, Ordonnance, Analyse
 from .serializers import (
     AppointmentSerializer, LiveQueueReadSerializer, AppointmentReadSerializer,
-    PatientMinimalSerializer, MedicamentSerializer, OrdonnanceSerializer
+    PatientMinimalSerializer, MedicamentSerializer, OrdonnanceSerializer,
+    AnalyseSerializer
 )
 
 # === 1. إنشاء موعد جديد ===
@@ -543,6 +544,50 @@ class MedicamentDeleteView(APIView):
 
         med.delete()
         return Response({"message": "Médicament supprimé du catalogue."}, status=status.HTTP_200_OK)
+
+
+# === 13.5. دليل التحاليل (Catalogue Analyses) ===
+class AnalyseListCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if request.user.role == 'MEDECIN':
+            medecin_user = request.user
+        elif request.user.role == 'SECRETAIRE':
+            medecin_user = request.user.secretaire_profile.medecin_employeur.user
+        else:
+            return Response({"error": "Non autorisé."}, status=status.HTTP_403_FORBIDDEN)
+
+        analyses = Analyse.objects.filter(medecin=medecin_user)
+        serializer = AnalyseSerializer(analyses, many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    def post(self, request):
+        serializer = AnalyseSerializer(data=request.data, context={'request': request})
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class AnalyseDeleteView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, pk):
+        if request.user.role == 'MEDECIN':
+            medecin_user = request.user
+        elif request.user.role == 'SECRETAIRE':
+            medecin_user = request.user.secretaire_profile.medecin_employeur.user
+        else:
+            return Response({"error": "Non autorisé."}, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            analyse = Analyse.objects.get(pk=pk, medecin=medecin_user)
+        except Analyse.DoesNotExist:
+            return Response({"error": "Analyse introuvable."}, status=status.HTTP_404_NOT_FOUND)
+
+        analyse.delete()
+        return Response({"message": "Analyse supprimée du catalogue."}, status=status.HTTP_200_OK)
 
 
 # === 14. الوصفات الطبية (Ordonnances) ===

@@ -1,5 +1,25 @@
 from rest_framework import serializers
-from .models import Appointment, LiveQueue, Patient, Medicament, Ordonnance, PrescriptionItem, Consultation
+from .models import Appointment, LiveQueue, Patient, Medicament, Ordonnance, PrescriptionItem, Consultation, Analyse, AnalyseItem
+
+class AnalyseSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Analyse
+        fields = ['id', 'nom']
+
+    def create(self, validated_data):
+        request = self.context.get('request')
+        if request and request.user.role == 'MEDECIN':
+            validated_data['medecin'] = request.user
+        elif request and request.user.role == 'SECRETAIRE':
+            validated_data['medecin'] = request.user.secretaire_profile.medecin_employeur.user
+        else:
+            raise serializers.ValidationError("Rôle non autorisé pour gérer le catalogue.")
+        return super().create(validated_data)
+
+class AnalyseItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AnalyseItem
+        fields = ['id', 'analyse_nom']
 
 class ConsultationSerializer(serializers.ModelSerializer):
     class Meta:
@@ -129,14 +149,16 @@ class PrescriptionItemSerializer(serializers.ModelSerializer):
 # ordonnance serializer
 class OrdonnanceSerializer(serializers.ModelSerializer):
     items = PrescriptionItemSerializer(many=True)
+    analyses_items = AnalyseItemSerializer(many=True, required=False)
 
     class Meta:
         model = Ordonnance
-        fields = ['id', 'patient', 'appointment', 'date_prescription', 'items']
+        fields = ['id', 'patient', 'appointment', 'date_prescription', 'items', 'analyses_items']
         read_only_fields = ['id', 'date_prescription']
 
     def create(self, validated_data):
-        items_data = validated_data.pop('items')
+        items_data = validated_data.pop('items', [])
+        analyses_items_data = validated_data.pop('analyses_items', [])
         request = self.context.get('request')
         
         if request and request.user.role == 'MEDECIN':
@@ -150,5 +172,8 @@ class OrdonnanceSerializer(serializers.ModelSerializer):
         
         for item_data in items_data:
             PrescriptionItem.objects.create(ordonnance=ordonnance, **item_data)
+            
+        for analyse_data in analyses_items_data:
+            AnalyseItem.objects.create(ordonnance=ordonnance, **analyse_data)
             
         return ordonnance

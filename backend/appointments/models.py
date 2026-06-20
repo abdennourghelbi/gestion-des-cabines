@@ -178,6 +178,33 @@ class PrescriptionItem(models.Model):
         return f"{self.medicament_nom} - {self.posologie}"
 
 
+class Analyse(models.Model):
+    """Doctor's personal catalog of standard analyses."""
+    medecin = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        limit_choices_to={"role": "MEDECIN"},
+        on_delete=models.CASCADE,
+        related_name="catalog_analyses"
+    )
+    nom = models.CharField(max_length=200)
+
+    class Meta:
+        ordering = ["nom"]
+        unique_together = ("medecin", "nom")
+
+    def __str__(self):
+        return self.nom
+
+
+class AnalyseItem(models.Model):
+    """Specific analysis line item within a prescription."""
+    ordonnance = models.ForeignKey(Ordonnance, on_delete=models.CASCADE, related_name="analyses_items")
+    analyse_nom = models.CharField(max_length=255)
+
+    def __str__(self):
+        return self.analyse_nom
+
+
 class Consultation(models.Model):
     """Observation / Compte-rendu clinique for a patient."""
     patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name="consultations")

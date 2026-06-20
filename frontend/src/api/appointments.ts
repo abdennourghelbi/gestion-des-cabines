@@ -271,3 +271,16 @@ export const updateConsultation = async (consultationId: number, token: string, 
   }
   return response.json();
 };
+
+export const updatePatient = async (patientId: number, data: Record<string, unknown>, token: string) => {
+  const response = await fetch(`${API_BASE_URL}/appointments/patients/${patientId}/`, {
+    method: 'PATCH',
+    headers: getHeaders(token),
+    body: JSON.stringify(data),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => null);
+    throw err || new Error('Erreur modification patient');
+  }
+  return response.json();
+};

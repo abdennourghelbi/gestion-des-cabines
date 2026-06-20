@@ -17,7 +17,8 @@ import {
   Activity,
   Building2,
   Plus,
-  Edit2
+  Edit2,
+  Microscope
 } from 'lucide-react';
 import { addSecretaire } from '../api/auth';
 import { 
@@ -29,10 +30,12 @@ import {
   getPatientDetail,
   getConsultations,
   createConsultation,
-  updateConsultation
+  updateConsultation,
+  updatePatient
 } from '../api/appointments';
 import type { UserProfile, LiveQueueItem, Appointment, Medicament, Patient, CalendarData, FinanceData } from '../types';
 const MedicamentCatalog = lazy(() => import('./MedicamentCatalog'));
+const AnalyseCatalog = lazy(() => import('./AnalyseCatalog'));
 const PrescriptionTab = lazy(() => import('./PrescriptionTab'));
 const CabinetProfile = lazy(() => import('./CabinetProfile'));
 const FinanceView = lazy(() => import('./FinanceView'));
@@ -60,7 +63,13 @@ interface DashboardProps {
 
 export default function Dashboard({ user, onLogout }: DashboardProps) {
   const [activeTab, setActiveTab] = useState<'queue' | 'patients' | 'finance' | 'calendar' | 'medicaments' | 'audit' | 'cabinet'>('queue');
-  const [currentUser, setCurrentUser] = useState(user);
+  const [currentUser, setCurrentUserState] = useState(user);
+
+  // Persist user updates to localStorage so the profile survives page reloads
+  const setCurrentUser = (updated: typeof user) => {
+    setCurrentUserState(updated);
+    localStorage.setItem('clinix_medecin_profile', JSON.stringify(updated));
+  };
 
   
   // LIVE QUEUE STATE
@@ -108,6 +117,13 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
   const [patientDateFilter, setPatientDateFilter] = useState<'all' | 'today' | 'month' | 'year' | 'custom'>('all');
   const [patientStartDate, setPatientStartDate] = useState(new Date().toISOString().split('T')[0]);
   const [patientEndDate, setPatientEndDate] = useState(new Date().toISOString().split('T')[0]);
+
+  // Patient edit state
+  const [isEditingPatient, setIsEditingPatient] = useState(false);
+  const [isSavingPatient, setIsSavingPatient] = useState(false);
+  const [patientEditForm, setPatientEditForm] = useState({
+    nom: '', prenom: '', date_naissance: '', genre: '', telephone: '', poids: '', taille: '', antecedents: ''
+  });
 
   // Pagination states
   const [patientPage, setPatientPage] = useState(1);
@@ -159,10 +175,28 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
     if (selectedPatientId) {
       fetchPatientDetail(selectedPatientId);
       setPatientActiveTab('infos'); // reset tab on new selection
+      setIsEditingPatient(false);
     } else {
       setPatientDetail(null);
     }
   }, [selectedPatientId]);
+
+  // Sync edit form when patientDetail loads
+  React.useEffect(() => {
+    if (patientDetail?.info) {
+      const info = patientDetail.info;
+      setPatientEditForm({
+        nom: info.nom || '',
+        prenom: info.prenom || '',
+        date_naissance: info.date_naissance || '',
+        genre: info.genre || '',
+        telephone: info.telephone || '',
+        poids: info.poids != null ? String(info.poids) : '',
+        taille: info.taille != null ? String(info.taille) : '',
+        antecedents: info.antecedents || '',
+      });
+    }
+  }, [patientDetail]);
 
   // Financial data is now managed by the dedicated <FinanceDashboard /> component
 
@@ -358,6 +392,16 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
 
           {user.role !== 'SECRETAIRE' && (
             <button 
+              className={`nav-item ${activeTab === 'analyses' ? 'active' : ''}`}
+              onClick={() => setActiveTab('analyses')}
+            >
+              <Microscope size={18} />
+              <span>Gestion des Analyses</span>
+            </button>
+          )}
+
+          {user.role !== 'SECRETAIRE' && (
+            <button 
               className={`nav-item ${activeTab === 'audit' ? 'active' : ''}`}
               onClick={() => setActiveTab('audit')}
             >
@@ -380,13 +424,14 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
         <div className="sidebar-footer">
           <div className="user-profile-summary">
             <div className="user-avatar" style={{ overflow: 'hidden' }}>
-              {currentUser.photo_profile ? (
-                <img 
-                  src={currentUser.photo_profile.startsWith('http') ? currentUser.photo_profile : `/media${currentUser.photo_profile.startsWith('/media') ? currentUser.photo_profile.slice(6) : currentUser.photo_profile}`} 
-                  alt="Avatar" 
-                  style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} 
-                />
-              ) : (
+              {currentUser.photo_profile ? (() => {
+                const p = currentUser.photo_profile;
+                const src = p.startsWith('http') ? p
+                  : p.startsWith('/media/') ? p
+                  : p.startsWith('/') ? p
+                  : `/media/${p}`;
+                return <img src={src} alt="Avatar" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />;
+              })() : (
                 <>{currentUser.last_name[0]}{currentUser.first_name[0]}</>
               )}
             </div>
@@ -654,24 +699,127 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
 
                       <div className="patient-tab-content" style={{ padding: '20px' }}>
                         {patientActiveTab === 'infos' && (
-                          <div className="form-row-2">
-                            <div className="form-group"><label className="form-label">Nom</label><div className="form-input" style={{ background: 'var(--bg-secondary)' }}>{patientDetail.info.nom}</div></div>
-                            <div className="form-group"><label className="form-label">Prénom</label><div className="form-input" style={{ background: 'var(--bg-secondary)' }}>{patientDetail.info.prenom}</div></div>
-                            <div className="form-group"><label className="form-label">Date de Naissance</label><div className="form-input" style={{ background: 'var(--bg-secondary)' }}>{patientDetail.info.date_naissance}</div></div>
-                            <div className="form-group"><label className="form-label">Sexe</label><div className="form-input" style={{ background: 'var(--bg-secondary)' }}>{patientDetail.info.genre}</div></div>
-                            <div className="form-group"><label className="form-label">Téléphone</label><div className="form-input" style={{ background: 'var(--bg-secondary)' }}>{patientDetail.info.telephone || '—'}</div></div>
-                            
-                            <div className="form-group"><label className="form-label">Poids (kg)</label><div className="form-input" style={{ background: 'var(--bg-secondary)' }}>{patientDetail.info.poids || '—'}</div></div>
-                            <div className="form-group"><label className="form-label">Taille (cm)</label><div className="form-input" style={{ background: 'var(--bg-secondary)' }}>{patientDetail.info.taille || '—'}</div></div>
-
-                            <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                              <label className="form-label">Antécédents Médicaux</label>
-                              <div className="form-input" style={{ background: 'var(--bg-secondary)', minHeight: '80px' }}>
-                                {patientDetail.info.antecedents || 'Aucun antécédent médical renseigné.'}
+                          <div>
+                            <div className="form-row-2">
+                              {/* Nom */}
+                              <div className="form-group">
+                                <label className="form-label">Nom</label>
+                                {isEditingPatient
+                                  ? <input className="form-input" value={patientEditForm.nom} onChange={e => setPatientEditForm({ ...patientEditForm, nom: e.target.value })} />
+                                  : <div className="form-input" style={{ background: 'var(--bg-secondary)' }}>{patientDetail.info.nom}</div>}
                               </div>
+                              {/* Prénom */}
+                              <div className="form-group">
+                                <label className="form-label">Prénom</label>
+                                {isEditingPatient
+                                  ? <input className="form-input" value={patientEditForm.prenom} onChange={e => setPatientEditForm({ ...patientEditForm, prenom: e.target.value })} />
+                                  : <div className="form-input" style={{ background: 'var(--bg-secondary)' }}>{patientDetail.info.prenom}</div>}
+                              </div>
+                              {/* Date de Naissance */}
+                              <div className="form-group">
+                                <label className="form-label">Date de Naissance</label>
+                                {isEditingPatient
+                                  ? <input type="date" className="form-input" value={patientEditForm.date_naissance} onChange={e => setPatientEditForm({ ...patientEditForm, date_naissance: e.target.value })} />
+                                  : <div className="form-input" style={{ background: 'var(--bg-secondary)' }}>{patientDetail.info.date_naissance}</div>}
+                              </div>
+                              {/* Sexe */}
+                              <div className="form-group">
+                                <label className="form-label">Sexe</label>
+                                {isEditingPatient
+                                  ? <select className="form-input" value={patientEditForm.genre} onChange={e => setPatientEditForm({ ...patientEditForm, genre: e.target.value })}>
+                                      <option value="M">Masculin</option>
+                                      <option value="F">Féminin</option>
+                                    </select>
+                                  : <div className="form-input" style={{ background: 'var(--bg-secondary)' }}>{patientDetail.info.genre === 'M' ? 'Masculin' : 'Féminin'}</div>}
+                              </div>
+                              {/* Téléphone */}
+                              <div className="form-group">
+                                <label className="form-label">Téléphone</label>
+                                {isEditingPatient
+                                  ? <input className="form-input" value={patientEditForm.telephone} onChange={e => setPatientEditForm({ ...patientEditForm, telephone: e.target.value })} />
+                                  : <div className="form-input" style={{ background: 'var(--bg-secondary)' }}>{patientDetail.info.telephone || '—'}</div>}
+                              </div>
+                              {/* Poids */}
+                              <div className="form-group">
+                                <label className="form-label">Poids (kg)</label>
+                                {isEditingPatient
+                                  ? <input type="number" className="form-input" value={patientEditForm.poids} onChange={e => setPatientEditForm({ ...patientEditForm, poids: e.target.value })} />
+                                  : <div className="form-input" style={{ background: 'var(--bg-secondary)' }}>{patientDetail.info.poids || '—'}</div>}
+                              </div>
+                              {/* Taille */}
+                              <div className="form-group">
+                                <label className="form-label">Taille (cm)</label>
+                                {isEditingPatient
+                                  ? <input type="number" className="form-input" value={patientEditForm.taille} onChange={e => setPatientEditForm({ ...patientEditForm, taille: e.target.value })} />
+                                  : <div className="form-input" style={{ background: 'var(--bg-secondary)' }}>{patientDetail.info.taille || '—'}</div>}
+                              </div>
+                              {/* Antécédents */}
+                              <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                                <label className="form-label">Antécédents Médicaux</label>
+                                {isEditingPatient
+                                  ? <textarea className="form-input" rows={4} style={{ resize: 'vertical' }} value={patientEditForm.antecedents} onChange={e => setPatientEditForm({ ...patientEditForm, antecedents: e.target.value })} />
+                                  : <div className="form-input" style={{ background: 'var(--bg-secondary)', minHeight: '80px' }}>
+                                      {patientDetail.info.antecedents || 'Aucun antécédent médical renseigné.'}
+                                    </div>}
+                              </div>
+                            </div>
+
+                            {/* Action buttons below the card */}
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px', paddingTop: '16px', borderTop: '1px solid var(--border-color)' }}>
+                              {isEditingPatient ? (
+                                <>
+                                  <button
+                                    className="btn btn-secondary"
+                                    onClick={() => { setIsEditingPatient(false); }}
+                                  >
+                                    Annuler
+                                  </button>
+                                  <button
+                                    className="btn btn-primary"
+                                    disabled={isSavingPatient}
+                                    style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+                                    onClick={async () => {
+                                      setIsSavingPatient(true);
+                                      try {
+                                        const token = localStorage.getItem('clinix_access_token');
+                                        if (!token || !selectedPatientId) return;
+                                        const payload: Record<string, unknown> = {
+                                          nom: patientEditForm.nom,
+                                          prenom: patientEditForm.prenom,
+                                          date_naissance: patientEditForm.date_naissance,
+                                          genre: patientEditForm.genre,
+                                          telephone: patientEditForm.telephone,
+                                          antecedents: patientEditForm.antecedents,
+                                        };
+                                        if (patientEditForm.poids !== '') payload.poids = parseFloat(patientEditForm.poids);
+                                        if (patientEditForm.taille !== '') payload.taille = parseInt(patientEditForm.taille, 10);
+                                        await updatePatient(selectedPatientId, payload, token);
+                                        toast.success('Informations du patient mises à jour !');
+                                        fetchPatientDetail(selectedPatientId);
+                                        setIsEditingPatient(false);
+                                      } catch {
+                                        toast.error('Erreur lors de la mise à jour.');
+                                      } finally {
+                                        setIsSavingPatient(false);
+                                      }
+                                    }}
+                                  >
+                                    <Check size={15} /> {isSavingPatient ? 'Enregistrement...' : 'Enregistrer'}
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  className="btn btn-secondary"
+                                  style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+                                  onClick={() => setIsEditingPatient(true)}
+                                >
+                                  <Edit2 size={15} /> Modifier
+                                </button>
+                              )}
                             </div>
                           </div>
                         )}
+
 
                         {patientActiveTab === 'consultations' && (
                           <div className="consultations-container">
@@ -794,6 +942,9 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
                               patientId={patientDetail.info.id || selectedPatientId!}
                               patientName={`${patientDetail.info.nom} ${patientDetail.info.prenom}`}
                               patientAge={patientDetail.info.date_naissance ? (new Date().getFullYear() - new Date(patientDetail.info.date_naissance).getFullYear()).toString() + ' ans' : 'N/A'}
+                              patientPoids={patientDetail.info.poids?.toString()}
+                              patientTaille={patientDetail.info.taille?.toString()}
+                              patientSexe={patientDetail.info.genre}
                               doctorName={`${currentUser.first_name} ${currentUser.last_name}`}
                               doctorCabinet={currentUser.nom_cabinet}
                               doctorSpecialty={currentUser.specialite === 'DENTISTE' ? 'Chirurgien Dentiste' : currentUser.specialite}
@@ -921,6 +1072,13 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
           {activeTab === 'medicaments' && (
             <Suspense fallback={<div style={{ padding: '60px', textAlign: 'center', color: 'var(--text-muted)' }}>Chargement du catalogue...</div>}>
               <MedicamentCatalog />
+            </Suspense>
+          )}
+
+          {/* TAB: GESTION DES ANALYSES */}
+          {activeTab === 'analyses' && (
+            <Suspense fallback={<div className="loading-state">Chargement...</div>}>
+              <AnalyseCatalog />
             </Suspense>
           )}
 

@@ -41,7 +41,7 @@ import {
 import { getFinanceStats, createDepense, getFinanceReport } from '../api/appointments';
 
 /* ─────────────── Palette ─────────────── */
-const CHART_COLORS = ['#6366f1', '#06b6d4', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
+const CHART_COLORS = ['#006591', '#0ea5e9', '#10b981', '#f59e0b', '#ba1a1a', '#545f73'];
 
 /* ─────────────── Types ─────────────── */
 interface ReportData {
@@ -159,8 +159,8 @@ const KpiCard = ({ label, value, sub, icon, color, bg, trend, trendLabel }: KpiC
 const SectionHeader = ({ icon, title, action }: { icon: React.ReactNode; title: string; action?: React.ReactNode }) => (
   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-      <div style={{ color: '#6366f1', display: 'flex', alignItems: 'center' }}>{icon}</div>
-      <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#1e293b' }}>{title}</h2>
+      <div style={{ color: 'var(--primary)', display: 'flex', alignItems: 'center' }}>{icon}</div>
+      <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>{title}</h2>
     </div>
     {action}
   </div>
@@ -260,7 +260,7 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
   if (loading || !data) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '400px', flexDirection: 'column', gap: 16 }}>
-        <div style={{ width: 40, height: 40, border: '3px solid #e2e8f0', borderTopColor: '#6366f1', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+        <div style={{ width: 40, height: 40, border: '3px solid #e2e8f0', borderTopColor: 'var(--primary)', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
         <p style={{ color: '#94a3b8', fontWeight: 500 }}>Chargement des données financières…</p>
         <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
       </div>
@@ -277,7 +277,7 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
         .fin-animate { animation: fadeInUp 0.35s ease forwards; }
         .glass-chart { background: white; border-radius: 16px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.06), 0 4px 16px rgba(0,0,0,0.04); border: 1px solid rgba(226,232,240,0.8); }
         .tab-btn { border: none; background: transparent; padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.15s; color: #64748b; }
-        .tab-btn.active { background: #6366f1; color: white; box-shadow: 0 2px 8px rgba(99,102,241,0.35); }
+        .tab-btn.active { background: var(--primary); color: white; box-shadow: var(--shadow-md); }
         .tab-btn:not(.active):hover { background: #f1f5f9; color: #1e293b; }
         .badge-pill { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; letter-spacing: 0.03em; }
         @media print {
@@ -300,6 +300,11 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
             padding: 0 !important;
             height: auto !important;
             overflow: visible !important;
+            display: block !important;
+          }
+          /* Override index.css global hide */
+          body * {
+            visibility: hidden;
           }
           #root, 
           .dashboard-container, 
@@ -314,17 +319,25 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
             background: none !important;
             border: none !important;
             box-shadow: none !important;
+            visibility: visible;
           }
           #reports-section {
             display: block !important;
             width: 100% !important;
-            background: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
             border: none !important;
             box-shadow: none !important;
-            padding: 0 !important;
-            margin: 0 !important;
+            visibility: visible;
+          }
+          #printable-report, #printable-report * {
+            visibility: visible;
           }
           #printable-report {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
             display: block !important;
             background: white !important;
             border: none !important;
@@ -349,8 +362,8 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 28 }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-            <BarChart2 size={22} color="#6366f1" />
-            <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: '#0f172a' }}>Finance & Caisse</h1>
+            <BarChart2 size={22} color="var(--primary)" />
+            <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: 'var(--text-primary)' }}>Finance & Caisse</h1>
           </div>
           <p style={{ margin: 0, color: '#64748b', fontSize: 14 }}>
             Tableau de bord financier complet — {monthsAbbr[targetMonth - 1]} {targetYear}
@@ -380,7 +393,7 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
           </select>
           <button
             onClick={() => setShowDepenseModal(true)}
-            style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 18px', borderRadius: '10px', background: 'linear-gradient(135deg,#6366f1,#8b5cf6)', border: 'none', color: 'white', fontWeight: 700, fontSize: 13, cursor: 'pointer', boxShadow: '0 4px 14px rgba(99,102,241,0.35)', transition: 'all 0.15s' }}
+            style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 18px', borderRadius: '10px', background: 'var(--primary)', border: 'none', color: 'white', fontWeight: 700, fontSize: 13, cursor: 'pointer', boxShadow: 'var(--shadow-md)', transition: 'all 0.15s' }}
           >
             <Plus size={16} /> Ajouter Dépense
           </button>
@@ -389,26 +402,26 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
 
       {/* ─── KPI Grid Row 1 ─── */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 16 }} className="fin-animate">
-        <KpiCard label="Revenus Aujourd'hui" value={fmt(data.today_revenue)} icon={<DollarSign size={20} />} color="#10b981" bg="#d1fae5" trend="up" trendLabel="Ce jour" />
-        <KpiCard label="Revenus du Mois" value={fmt(data.monthly_revenue)} icon={<TrendingUp size={20} />} color="#6366f1" bg="#ede9fe" trend="up" trendLabel={monthsAbbr[targetMonth - 1]} />
-        <KpiCard label="Revenus Annuels" value={fmt(data.yearly_revenue)} icon={<Activity size={20} />} color="#06b6d4" bg="#cffafe" trend="up" trendLabel={`Année ${targetYear}`} />
-        <KpiCard label="Total Dépenses" value={fmt(data.total_expenses)} icon={<TrendingDown size={20} />} color="#ef4444" bg="#fee2e2" trend="down" trendLabel="Ce mois" />
+        <KpiCard label="Revenus Aujourd'hui" value={fmt(data.today_revenue)} icon={<DollarSign size={20} />} color="var(--success)" bg="rgba(16, 185, 129, 0.1)" trend="up" trendLabel="Ce jour" />
+        <KpiCard label="Revenus du Mois" value={fmt(data.monthly_revenue)} icon={<TrendingUp size={20} />} color="var(--primary)" bg="var(--primary-light)" trend="up" trendLabel={monthsAbbr[targetMonth - 1]} />
+        <KpiCard label="Revenus Annuels" value={fmt(data.yearly_revenue)} icon={<Activity size={20} />} color="var(--accent)" bg="var(--accent-light)" trend="up" trendLabel={`Année ${targetYear}`} />
+        <KpiCard label="Total Dépenses" value={fmt(data.total_expenses)} icon={<TrendingDown size={20} />} color="var(--danger)" bg="rgba(186, 26, 26, 0.1)" trend="down" trendLabel="Ce mois" />
       </div>
 
       {/* ─── KPI Grid Row 2 ─── */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 28 }} className="fin-animate">
-        <KpiCard label="Bénéfice Net" value={fmt(data.net_profit)} icon={<Wallet size={20} />} color={data.net_profit >= 0 ? '#10b981' : '#ef4444'} bg={data.net_profit >= 0 ? '#d1fae5' : '#fee2e2'} trend={data.net_profit >= 0 ? 'up' : 'down'} trendLabel={data.net_profit >= 0 ? 'Positif' : 'Négatif'} />
-        <KpiCard label="Dettes Patients" value={fmt(data.total_outstanding_debts)} icon={<AlertCircle size={20} />} color="#f59e0b" bg="#fef3c7" trend="neutral" trendLabel="En cours" />
-        <KpiCard label="Consultations Payées" value={String(data.paid_consultations)} icon={<CheckCircle size={20} />} color="#10b981" bg="#d1fae5" trend="up" trendLabel={`Ce mois`} />
-        <KpiCard label="En Attente Paiement" value={String(data.pending_payments)} icon={<XCircle size={20} />} color="#f59e0b" bg="#fef3c7" trend={data.pending_payments > 0 ? 'down' : 'neutral'} trendLabel={`${data.unpaid_consultations} non payées`} />
+        <KpiCard label="Bénéfice Net" value={fmt(data.net_profit)} icon={<Wallet size={20} />} color={data.net_profit >= 0 ? 'var(--success)' : 'var(--danger)'} bg={data.net_profit >= 0 ? 'rgba(16, 185, 129, 0.1)' : 'rgba(186, 26, 26, 0.1)'} trend={data.net_profit >= 0 ? 'up' : 'down'} trendLabel={data.net_profit >= 0 ? 'Positif' : 'Négatif'} />
+        <KpiCard label="Dettes Patients" value={fmt(data.total_outstanding_debts)} icon={<AlertCircle size={20} />} color="var(--warning)" bg="rgba(245, 158, 11, 0.1)" trend="neutral" trendLabel="En cours" />
+        <KpiCard label="Consultations Payées" value={String(data.paid_consultations)} icon={<CheckCircle size={20} />} color="var(--success)" bg="rgba(16, 185, 129, 0.1)" trend="up" trendLabel={`Ce mois`} />
+        <KpiCard label="En Attente Paiement" value={String(data.pending_payments)} icon={<XCircle size={20} />} color="var(--warning)" bg="rgba(245, 158, 11, 0.1)" trend={data.pending_payments > 0 ? 'down' : 'neutral'} trendLabel={`${data.unpaid_consultations} non payées`} />
       </div>
 
       {/* ─── Charts Section ─── */}
       <div className="glass-chart fin-animate" style={{ marginBottom: 24 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <BarChart2 size={18} color="#6366f1" />
-            <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#1e293b' }}>Analyses Financières</h2>
+            <BarChart2 size={18} color="var(--primary)" />
+            <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>Analyses Financières</h2>
           </div>
           <div style={{ display: 'flex', gap: 6, background: '#f8fafc', borderRadius: '10px', padding: '4px' }}>
             <button className={`tab-btn ${activeChartTab === 'evolution' ? 'active' : ''}`} onClick={() => setActiveChartTab('evolution')}>Évolution</button>
@@ -424,12 +437,12 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
             <AreaChart data={chartData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="gradRev" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#6366f1" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                  <stop offset="5%" stopColor="#006591" stopOpacity={0.3} />
+                  <stop offset="95%" stopColor="#006591" stopOpacity={0} />
                 </linearGradient>
                 <linearGradient id="gradDep" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#ef4444" stopOpacity={0.25} />
-                  <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
+                  <stop offset="5%" stopColor="#ba1a1a" stopOpacity={0.25} />
+                  <stop offset="95%" stopColor="#ba1a1a" stopOpacity={0} />
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
@@ -437,8 +450,8 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
               <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} tickFormatter={v => v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v} />
               <Tooltip content={<CustomTooltip />} />
               <Legend iconType="circle" wrapperStyle={{ fontSize: 12, paddingTop: 12 }} />
-              <Area type="monotone" dataKey="Revenus" stroke="#6366f1" strokeWidth={2.5} fill="url(#gradRev)" dot={false} activeDot={{ r: 5 }} />
-              <Area type="monotone" dataKey="Dépenses" stroke="#ef4444" strokeWidth={2.5} fill="url(#gradDep)" dot={false} activeDot={{ r: 5 }} />
+              <Area type="monotone" dataKey="Revenus" stroke="#006591" strokeWidth={2.5} fill="url(#gradRev)" dot={false} activeDot={{ r: 5 }} />
+              <Area type="monotone" dataKey="Dépenses" stroke="#ba1a1a" strokeWidth={2.5} fill="url(#gradDep)" dot={false} activeDot={{ r: 5 }} />
             </AreaChart>
           </ResponsiveContainer>
         )}
@@ -452,8 +465,8 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
               <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} tickFormatter={v => v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v} />
               <Tooltip content={<CustomTooltip />} />
               <Legend iconType="circle" wrapperStyle={{ fontSize: 12, paddingTop: 12 }} />
-              <Bar dataKey="Revenus" fill="#6366f1" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="Dépenses" fill="#ef4444" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="Revenus" fill="var(--primary)" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="Dépenses" fill="var(--danger)" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         )}
@@ -464,8 +477,8 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
             <LineChart data={chartData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="profitGrad" x1="0" y1="0" x2="1" y2="0">
-                  <stop offset="0%" stopColor="#10b981" />
-                  <stop offset="100%" stopColor="#06b6d4" />
+                  <stop offset="0%" stopColor="var(--success)" />
+                  <stop offset="100%" stopColor="var(--primary)" />
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
@@ -473,7 +486,7 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
               <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} tickFormatter={v => v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v} />
               <Tooltip content={<CustomTooltip />} />
               <Legend iconType="circle" wrapperStyle={{ fontSize: 12, paddingTop: 12 }} />
-              <Line type="monotone" dataKey="Bénéfice" stroke="#10b981" strokeWidth={2.5} dot={{ fill: '#10b981', r: 4 }} activeDot={{ r: 6 }} />
+              <Line type="monotone" dataKey="Bénéfice" stroke="var(--success)" strokeWidth={2.5} dot={{ fill: 'var(--success)', r: 4 }} activeDot={{ r: 6 }} />
             </LineChart>
           </ResponsiveContainer>
         )}
@@ -533,7 +546,7 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
                 border: '1px solid #e2e8f0', animation: `fadeInUp 0.3s ease ${i * 0.04}s both`
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <div style={{ width: 36, height: 36, borderRadius: '10px', background: '#ede9fe', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6366f1' }}>
+                  <div style={{ width: 36, height: 36, borderRadius: '10px', background: 'var(--primary-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)' }}>
                     <DollarSign size={16} />
                   </div>
                   <div>
@@ -542,7 +555,7 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
                   </div>
                 </div>
                 <div style={{ textAlign: 'right' }}>
-                  <p style={{ margin: 0, fontSize: 14, fontWeight: 800, color: '#10b981' }}>+{fmt(t.montant)}</p>
+                  <p style={{ margin: 0, fontSize: 14, fontWeight: 800, color: 'var(--success)' }}>+{fmt(t.montant)}</p>
                   <span style={{
                     fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: '20px',
                     background: t.payment_method === 'ESPECE' ? '#d1fae5' : t.payment_method === 'CARTE' ? '#dbeafe' : '#fef3c7',
@@ -560,8 +573,8 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
           <div style={{ maxHeight: 300, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
             {data.debts_list.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '30px 0', color: '#94a3b8' }}>
-                <CheckCircle size={32} style={{ opacity: 0.4, marginBottom: 8, color: '#10b981' }} />
-                <p style={{ margin: 0, fontSize: 13, color: '#10b981', fontWeight: 600 }}>Aucune dette en cours. Bravo!</p>
+                <CheckCircle size={32} style={{ opacity: 0.4, marginBottom: 8, color: 'var(--success)' }} />
+                <p style={{ margin: 0, fontSize: 13, color: 'var(--success)', fontWeight: 600 }}>Aucune dette en cours. Bravo!</p>
               </div>
             ) : data.debts_list.map((d: any, i: number) => (
               <div key={d.id} style={{
@@ -574,7 +587,7 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
                   <p style={{ margin: 0, fontSize: 11, color: '#94a3b8' }}>{d.date} · {d.motif}</p>
                 </div>
                 <div style={{ textAlign: 'right' }}>
-                  <p style={{ margin: 0, fontSize: 14, fontWeight: 800, color: '#ef4444' }}>-{fmt(d.reste)}</p>
+                  <p style={{ margin: 0, fontSize: 14, fontWeight: 800, color: 'var(--danger)' }}>-{fmt(d.reste)}</p>
                   <p style={{ margin: 0, fontSize: 11, color: '#94a3b8' }}>Total: {fmt(d.total)}</p>
                 </div>
               </div>
@@ -589,7 +602,7 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
           icon={<Receipt size={18} />}
           title={`Dépenses — ${monthsAbbr[targetMonth - 1]} ${targetYear}`}
           action={
-            <button onClick={() => setShowDepenseModal(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: '8px', background: '#6366f1', border: 'none', color: 'white', fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>
+            <button onClick={() => setShowDepenseModal(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: '8px', background: 'var(--primary)', border: 'none', color: 'white', fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>
               <Plus size={14} /> Ajouter
             </button>
           }
@@ -640,9 +653,9 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
             return (
               <button key={p} onClick={() => applyPreset(p)} style={{
                 padding: '8px 16px', borderRadius: '8px', border: 'none', fontWeight: 700, fontSize: 13, cursor: 'pointer',
-                background: reportPeriod === p ? '#6366f1' : '#f1f5f9',
+                background: reportPeriod === p ? 'var(--primary)' : '#f1f5f9',
                 color: reportPeriod === p ? 'white' : '#475569',
-                boxShadow: reportPeriod === p ? '0 2px 8px rgba(99,102,241,0.35)' : 'none',
+                boxShadow: reportPeriod === p ? 'var(--shadow-md)' : 'none',
                 transition: 'all 0.15s'
               }}>
                 {labels[p]}
@@ -657,21 +670,21 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
             <label style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Du</label>
             <input type="date" value={reportFrom} onChange={e => { setReportFrom(e.target.value); setReportPeriod('custom'); setReportData(null); }}
               style={{ padding: '9px 14px', borderRadius: '10px', border: '1.5px solid #e2e8f0', fontSize: 13, color: '#0f172a', outline: 'none', cursor: 'pointer' }}
-              onFocus={e => (e.target.style.borderColor='#6366f1')} onBlur={e => (e.target.style.borderColor='#e2e8f0')}
+              onFocus={e => (e.target.style.borderColor='var(--primary)')} onBlur={e => (e.target.style.borderColor='#e2e8f0')}
             />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <label style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Au</label>
             <input type="date" value={reportTo} onChange={e => { setReportTo(e.target.value); setReportPeriod('custom'); setReportData(null); }}
               style={{ padding: '9px 14px', borderRadius: '10px', border: '1.5px solid #e2e8f0', fontSize: 13, color: '#0f172a', outline: 'none', cursor: 'pointer' }}
-              onFocus={e => (e.target.style.borderColor='#6366f1')} onBlur={e => (e.target.style.borderColor='#e2e8f0')}
+              onFocus={e => (e.target.style.borderColor='var(--primary)')} onBlur={e => (e.target.style.borderColor='#e2e8f0')}
             />
           </div>
           <button onClick={handleGenerateReport} disabled={reportLoading} style={{
             display: 'flex', alignItems: 'center', gap: 8, padding: '10px 22px', borderRadius: '10px',
-            background: reportLoading ? '#94a3b8' : 'linear-gradient(135deg,#6366f1,#8b5cf6)',
+            background: reportLoading ? '#94a3b8' : 'var(--primary)',
             border: 'none', color: 'white', fontWeight: 700, fontSize: 14, cursor: reportLoading ? 'not-allowed' : 'pointer',
-            boxShadow: reportLoading ? 'none' : '0 4px 14px rgba(99,102,241,0.35)', transition: 'all 0.15s'
+            boxShadow: reportLoading ? 'none' : 'var(--shadow-md)', transition: 'all 0.15s'
           }}>
             {reportLoading
               ? <><div style={{ width: 14, height: 14, border: '2px solid rgba(255,255,255,0.4)', borderTopColor: 'white', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} /> Génération...</>
@@ -692,7 +705,7 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
           <div style={{ animation: 'fadeInUp 0.3s ease' }} id="printable-report">
             {/* Print-only header (hidden on screen, shown when printing) */}
             <div className="print-only" style={{ display: 'none' }}>
-              <div style={{ textAlign: 'center', borderBottom: '2px solid #6366f1', paddingBottom: 16, marginBottom: 20 }}>
+              <div style={{ textAlign: 'center', borderBottom: '2px solid var(--primary)', paddingBottom: 16, marginBottom: 20 }}>
                 <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800, color: '#0f172a' }}>{clinicName}</h1>
                 {doctorName && <p style={{ margin: '4px 0 0', fontSize: 15, fontWeight: 600, color: '#475569' }}>{doctorName}</p>}
                 <p style={{ margin: '12px 0 0', fontSize: 13, color: '#94a3b8', letterSpacing: '0.04em', textTransform: 'uppercase' }}>Rapport Financier — Clinix</p>
@@ -702,7 +715,7 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
             {/* Preview Card */}
             <div style={{ background: 'linear-gradient(135deg,#f8fafc,#f1f5f9)', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '24px', position: 'relative', overflow: 'hidden' }}>
               {/* Background accent */}
-              <div style={{ position: 'absolute', top: 0, left: 0, width: '4px', height: '100%', background: 'linear-gradient(to bottom,#6366f1,#8b5cf6)' }} />
+              <div style={{ position: 'absolute', top: 0, left: 0, width: '4px', height: '100%', background: 'var(--primary)' }} />
 
               {/* Report meta */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24, paddingLeft: 12 }}>
@@ -725,9 +738,9 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
               {/* Summary KPIs */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 14, paddingLeft: 12, marginBottom: 24 }}>
                 {[
-                  { label: 'Total Revenus',      value: fmt(reportData.total_revenue),    color: '#10b981', bg: '#d1fae5', icon: <TrendingUp size={18}/> },
-                  { label: 'Total Dépenses',     value: fmt(reportData.total_expenses),   color: '#ef4444', bg: '#fee2e2', icon: <TrendingDown size={18}/> },
-                  { label: 'Bénéfice Net',       value: fmt(reportData.net_profit),       color: reportData.net_profit >= 0 ? '#6366f1' : '#ef4444', bg: reportData.net_profit >= 0 ? '#ede9fe' : '#fee2e2', icon: <DollarSign size={18}/> },
+                  { label: 'Total Revenus',      value: fmt(reportData.total_revenue),    color: 'var(--success)', bg: 'rgba(16, 185, 129, 0.1)', icon: <TrendingUp size={18}/> },
+                  { label: 'Total Dépenses',     value: fmt(reportData.total_expenses),   color: 'var(--danger)', bg: 'rgba(186, 26, 26, 0.1)', icon: <TrendingDown size={18}/> },
+                  { label: 'Bénéfice Net',       value: fmt(reportData.net_profit),       color: reportData.net_profit >= 0 ? 'var(--primary)' : 'var(--danger)', bg: reportData.net_profit >= 0 ? 'var(--primary-light)' : 'rgba(186, 26, 26, 0.1)', icon: <DollarSign size={18}/> },
                   { label: 'Consultations',      value: String(reportData.consultations_count), color: '#06b6d4', bg: '#cffafe', icon: <Users size={18}/> },
                   { label: 'Paiements',          value: String(reportData.payments_count), color: '#f59e0b', bg: '#fef3c7', icon: <CreditCard size={18}/> },
                   { label: 'Dettes Restantes',   value: fmt(reportData.total_outstanding_debts), color: '#ec4899', bg: '#fce7f3', icon: <AlertCircle size={18}/> },
@@ -745,7 +758,7 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
               {/* Detailed Transaction Table */}
               <div style={{ background: 'white', borderRadius: '12px', padding: '20px', border: '1px solid #e2e8f0', marginBottom: 24, boxShadow: '0 1px 3px rgba(0,0,0,0.06)' }}>
                 <h4 style={{ margin: '0 0 16px', fontSize: 14, fontWeight: 700, color: '#1e293b', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <FileText size={16} color="#6366f1" /> Transactions et Consultations Détaillées
+                  <FileText size={16} color="var(--primary)" /> Transactions et Consultations Détaillées
                 </h4>
                 {(!reportData.details || reportData.details.length === 0) ? (
                   <p style={{ margin: 0, color: '#64748b', fontSize: 13, textAlign: 'center', padding: '20px 0' }}>Aucune transaction durant cette période.</p>
@@ -823,7 +836,7 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, borderTop: '1px dashed #cbd5e1', paddingTop: 8 }}>
                       <span style={{ color: '#0f172a', fontWeight: 700 }}>Bénéfice Net :</span>
-                      <span style={{ color: reportData.net_profit >= 0 ? '#6366f1' : '#ef4444', fontWeight: 800 }}>{fmt(reportData.net_profit)}</span>
+                      <span style={{ color: reportData.net_profit >= 0 ? 'var(--primary)' : 'var(--danger)', fontWeight: 800 }}>{fmt(reportData.net_profit)}</span>
                     </div>
                   </div>
                 </div>
@@ -847,7 +860,7 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
               <X size={16} />
             </button>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 24 }}>
-              <div style={{ width: 40, height: 40, borderRadius: '10px', background: '#ede9fe', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6366f1' }}>
+              <div style={{ width: 40, height: 40, borderRadius: '10px', background: 'var(--primary-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)' }}>
                 <Plus size={18} />
               </div>
               <div>
@@ -881,7 +894,7 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
                   placeholder="Ex: Achat matériel radiologie..."
                   required
                   style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1.5px solid #e2e8f0', fontSize: 13, color: '#0f172a', outline: 'none', boxSizing: 'border-box' }}
-                  onFocus={e => (e.target.style.borderColor = '#6366f1')}
+                  onFocus={e => (e.target.style.borderColor = 'var(--primary)')}
                   onBlur={e => (e.target.style.borderColor = '#e2e8f0')}
                 />
               </div>
@@ -896,13 +909,13 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
                   placeholder="0"
                   required
                   style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1.5px solid #e2e8f0', fontSize: 13, color: '#0f172a', outline: 'none', boxSizing: 'border-box' }}
-                  onFocus={e => (e.target.style.borderColor = '#6366f1')}
+                  onFocus={e => (e.target.style.borderColor = 'var(--primary)')}
                   onBlur={e => (e.target.style.borderColor = '#e2e8f0')}
                 />
               </div>
               <button
                 type="submit"
-                style={{ marginTop: 4, padding: '12px', borderRadius: '10px', background: 'linear-gradient(135deg,#6366f1,#8b5cf6)', border: 'none', color: 'white', fontWeight: 700, fontSize: 14, cursor: 'pointer', boxShadow: '0 4px 14px rgba(99,102,241,0.4)' }}
+                style={{ marginTop: 4, padding: '12px', borderRadius: '10px', background: 'var(--primary)', border: 'none', color: 'white', fontWeight: 700, fontSize: 14, cursor: 'pointer', boxShadow: 'var(--shadow-md)' }}
               >
                 Enregistrer la dépense
               </button>

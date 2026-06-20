@@ -65,16 +65,20 @@ class FinanceStatsView(APIView):
                 appointment__medecin=doctor,
                 date_versement__gte=today_start,
                 date_versement__lt=today_end,
-            ).select_related('appointment__patient', 'appointment__medecin')
-
+            )
             recette_aujourdhui = tranches_today.aggregate(total=Sum('montant_verse'))['total'] or 0.00
 
-            # ب) جلب المعاملات المالية اليومية بالتفصيل
+            # ب) جلب جميع المعاملات المالية (كل التاريخ) بالتفصيل
+            all_tranches = PaiementTranche.objects.filter(
+                appointment__medecin=doctor,
+            ).select_related('appointment__patient', 'appointment__medecin').order_by('-date_versement')
+
             transactions = []
-            for tranche in tranches_today:
+            for tranche in all_tranches:
                 transactions.append({
                     "id": tranche.id,
                     "date": tranche.date_versement.strftime('%d/%m/%Y %H:%M'),
+                    "date_iso": tranche.date_versement.strftime('%Y-%m-%d'),
                     "patient": f"{tranche.appointment.patient.nom.upper()} {tranche.appointment.patient.prenom}",
                     "doctor": f"Dr. {tranche.appointment.medecin.last_name} {tranche.appointment.medecin.first_name}",
                     "consultation_date": tranche.appointment.date_rdv.strftime('%d/%m/%Y'),
