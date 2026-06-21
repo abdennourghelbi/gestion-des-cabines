@@ -54,7 +54,7 @@ class LiveQueueTodayView(APIView):
             medecin=medecin_target,
             jour=today,
             appointment__statut__in=['EN_ATTENTE', 'PRESENT', 'EN_CONSULT', 'PENDING_PAYMENT']
-        ).select_related('appointment__patient', 'appointment__medecin').order_by('appointment__heure_rdv')
+        ).select_related('appointment__patient', 'appointment__medecin').prefetch_related('appointment__paiement_tranches').order_by('appointment__heure_rdv')
 
         serializer = LiveQueueReadSerializer(queue_items, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)

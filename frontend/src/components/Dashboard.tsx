@@ -40,6 +40,7 @@ const PrescriptionTab = lazy(() => import('./PrescriptionTab'));
 const CabinetProfile = lazy(() => import('./CabinetProfile'));
 const FinanceView = lazy(() => import('./FinanceView'));
 const ActivityLogView = lazy(() => import('./ActivityLogView'));
+import QueueTable from './dashboard/QueueTable';
 import toast from 'react-hot-toast';
 import './Dashboard.css';
 import './CalendarView.css';
@@ -476,51 +477,12 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
           {activeTab === 'queue' && (
             <div className="tab-pane animate-fade-in">
               <div className="pane-grid-1">
-                {/* Left Side: Queue list */}
-                <div className="glass-panel content-card">
-                  <div className="card-header">
-                    <h2>File d'attente du jour</h2>
-                    <span className="patient-count-indicator">{queueList.length} patients à voir</span>
-                  </div>
-
-                  <div className="queue-list-wrapper">
-                    {queueList.map((item) => (
-                      <div key={item.id} className={`queue-list-item ${item.etat_actuel === 'EN_CONSULT' ? 'current-patient' : ''}`}>
-                        <div className="ticket-number">N° {item.numero_passage}</div>
-                        <div className="item-details">
-                          <div className="item-name">{item.rdv?.patient?.nom?.toUpperCase()} {item.rdv?.patient?.prenom}</div>
-                          <div className="item-meta">
-                            <span>Planifié à: {item.rdv?.heure_rdv || '09:00'}</span>
-                            <span className="dot-divider">&bull;</span>
-                            <span>Motif: {item.rdv?.motif || 'Consultation'}</span>
-                          </div>
-                        </div>
-                        <div className="item-actions">
-                          {user.role === 'SECRETAIRE' && item.etat_actuel === 'PRESENT' && (
-                            <button 
-                              className="btn btn-primary btn-sm"
-                              onClick={() => handleQueueStatusChange(item.rdv.id, 'EN_CONSULT')}
-                            >
-                              Faire entrer
-                            </button>
-                          )}
-
-                          {item.etat_actuel === 'EN_CONSULT' && (
-                            <button 
-                              className="btn btn-success btn-sm"
-                              onClick={() => setTerminatingQueueId(item.rdv.id)}
-                            >
-                              Terminer
-                            </button>
-                          )}
-                          {item.etat_actuel === 'TERMINE' && (
-                            <span className="status-tag success">Terminé</span>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                <QueueTable 
+                  queueList={queueList}
+                  userRole={user.role}
+                  onStatusChange={handleQueueStatusChange}
+                  onTerminate={(id) => setTerminatingQueueId(id)}
+                />
               </div>
             </div>
           )}

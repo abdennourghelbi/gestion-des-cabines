@@ -60,7 +60,15 @@ MIDDLEWARE = [
 ]
 
 # CORS — allow all in dev (Electron/LAN clients), restrict if needed in prod
-CORS_ALLOW_ALL_ORIGINS = True
+CORS_ALLOW_ALL_ORIGINS = False
+CORS_ALLOWED_ORIGINS = [
+    "http://localhost",
+    "http://127.0.0.1",
+]
+CORS_ALLOWED_ORIGIN_REGEXES = [
+    r"^http://192\.168\.\d+\.\d+$", # Allow local LAN IPs
+]
+CORS_ALLOW_CREDENTIALS = True
 
 ROOT_URLCONF = 'core.urls'
 
@@ -86,12 +94,19 @@ WSGI_APPLICATION = 'core.wsgi.application'
 # Dev: connects to local PostgreSQL
 # Prod: connects to 'db' container via Docker network
 # ──────────────────────────────────────────────────────────────────────────────
+from django.core.exceptions import ImproperlyConfigured
+
+# In production, DO NOT use default passwords. Force injection via env variables.
+db_password = os.environ.get('POSTGRES_PASSWORD')
+if not db_password and not DEBUG:
+    raise ImproperlyConfigured("POSTGRES_PASSWORD is required in production environment variables.")
+
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
         'NAME':     os.environ.get('POSTGRES_DB',       'clinique_db'),
         'USER':     os.environ.get('POSTGRES_USER',     'postgres'),
-        'PASSWORD': os.environ.get('POSTGRES_PASSWORD', 'Vlvbrl25'),
+        'PASSWORD': db_password or 'Vlvbrl25', # Fallback only allowed in DEBUG mode
         'HOST':     os.environ.get('POSTGRES_HOST',     '127.0.0.1'),
         'PORT':     os.environ.get('POSTGRES_PORT',     '5432'),
     }

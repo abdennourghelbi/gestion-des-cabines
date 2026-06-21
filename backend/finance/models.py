@@ -27,6 +27,9 @@ class Depense(models.Model):
 
     class Meta:
         ordering = ['-date_depense']
+        indexes = [
+            models.Index(fields=['medecin', 'date_depense']),
+        ]
 
     def __str__(self):
         return f"{self.titre} - {self.montant} DA"

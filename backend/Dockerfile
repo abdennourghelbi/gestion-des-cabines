@@ -30,6 +30,8 @@ RUN mkdir -p /app/media /app/staticfiles
 # DJANGO_DEBUG=False needed so collectstatic doesn't fail on missing DB
 RUN DJANGO_DEBUG=False \
     POSTGRES_HOST=placeholder \
+    POSTGRES_USER=placeholder \
+    POSTGRES_PASSWORD=placeholder \
     DJANGO_SECRET_KEY=build-time-key \
     python manage.py collectstatic --noinput
 

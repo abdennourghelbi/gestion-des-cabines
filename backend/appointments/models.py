@@ -62,6 +62,10 @@ class Appointment(models.Model):
 
     class Meta:
         ordering = ["date_rdv", "heure_rdv"]
+        indexes = [
+            models.Index(fields=['medecin', 'date_rdv', 'statut']),
+            models.Index(fields=['patient', 'date_rdv']),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=["medecin", "date_rdv", "heure_rdv"],
@@ -93,9 +97,15 @@ class Appointment(models.Model):
 
     @property
     def montant_paye(self):
+        # Utilisation de l'annotation si elle est présente pour éviter le N+1
+        if hasattr(self, 'annotated_montant_paye'):
+            return self.annotated_montant_paye or 0.00
+            
+        # Si prefetch_related est utilisé, on calcule la somme en mémoire pour éviter le N+1
+        if hasattr(self, '_prefetched_objects_cache') and 'paiement_tranches' in self._prefetched_objects_cache:
+            return sum((t.montant_verse for t in self.paiement_tranches.all()), 0.00)
+            
         from django.db.models import Sum
-        # This will be used mostly via annotation in querysets for performance, 
-        # but the property is useful for single object access.
         total = self.paiement_tranches.aggregate(total=Sum('montant_verse'))['total']
         return total if total else 0.00
 

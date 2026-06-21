@@ -91,6 +91,9 @@ class ActivityLog(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['medecin', 'created_at', 'action_type']),
+        ]
 
     def __str__(self):
         return f"{self.user} - {self.action_type} - {self.created_at}"
