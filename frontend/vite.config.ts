@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 
 // https://vite.dev/config/
 export default defineConfig({
+  base: './', // CRUCIAL for Electron: allows assets to be loaded via relative paths on file:// protocol
   plugins: [react()],
   server: {
     // Proxy /api/ and /media/ to Django in dev — mirrors production Nginx behavior.

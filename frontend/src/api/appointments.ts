@@ -1,6 +1,7 @@
-// In production: Nginx proxies /api/ → Django container (works from any LAN IP).
-// In development: Vite's proxy (vite.config.ts) forwards /api/ → localhost:8000.
-export const API_BASE_URL = '/api';
+// Dynamiquement lire l'URL du serveur depuis Electron (config.json) si disponible
+export const API_BASE_URL = typeof window !== 'undefined' && (window as any).electronAPI?.getServerUrl()
+  ? `${(window as any).electronAPI.getServerUrl()}/api`
+  : '/api';
 
 const getHeaders = (token?: string | null) => {
   const headers: Record<string, string> = {
@@ -14,7 +15,7 @@ const getHeaders = (token?: string | null) => {
 };
 
 export const getLiveQueue = async (token: string) => {
-  const response = await fetch(`${API_BASE_URL}/appointments/live-queue/`, {
+  const response = await fetch(`${API_BASE_URL}/appointments/live-queue/?_t=${Date.now()}`, {
     method: 'GET',
     headers: getHeaders(token),
   });
@@ -23,7 +24,7 @@ export const getLiveQueue = async (token: string) => {
 };
 
 export const getPlanning = async (token: string) => {
-  const response = await fetch(`${API_BASE_URL}/appointments/planning/`, {
+  const response = await fetch(`${API_BASE_URL}/appointments/planning/?_t=${Date.now()}`, {
     method: 'GET',
     headers: getHeaders(token),
   });
@@ -52,6 +53,7 @@ export const getPatientsList = async (token: string, filter?: string, startDate?
   if (startDate) params.append('start_date', startDate);
   if (endDate) params.append('end_date', endDate);
   if (page) params.append('page', page.toString());
+  params.append('_t', Date.now().toString());
   
   if (params.toString()) {
     url += `?${params.toString()}`;
@@ -66,7 +68,7 @@ export const getPatientsList = async (token: string, filter?: string, startDate?
 };
 
 export const getPatientDetail = async (patientId: number, token: string) => {
-  const response = await fetch(`${API_BASE_URL}/appointments/patients/${patientId}/`, {
+  const response = await fetch(`${API_BASE_URL}/appointments/patients/${patientId}/?_t=${Date.now()}`, {
     method: 'GET',
     headers: getHeaders(token),
   });
@@ -148,10 +150,11 @@ export const payAppointment = async (rdvId: number, token: string, paymentMethod
 };
 
 export const getFinanceStats = async (token: string, month?: number, year?: number) => {
-  let url = `${API_BASE_URL}/finance/stats/`;
+  let url = `${API_BASE_URL}/finance/stats/?_t=${Date.now()}`;
   if (month && year) {
-    url += `?month=${month}&year=${year}`;
+    url += `&month=${month}&year=${year}`;
   }
+  
   const response = await fetch(url, {
     method: 'GET',
     headers: getHeaders(token),
@@ -161,7 +164,7 @@ export const getFinanceStats = async (token: string, month?: number, year?: numb
 };
 
 export const getDepenses = async (token: string) => {
-  const response = await fetch(`${API_BASE_URL}/finance/depenses/`, {
+  const response = await fetch(`${API_BASE_URL}/finance/depenses/?_t=${Date.now()}`, {
     method: 'GET',
     headers: getHeaders(token),
   });
@@ -180,9 +183,9 @@ export const createDepense = async (depenseData: any, token: string) => {
 };
 
 export const getCalendarData = async (token: string, month?: number, year?: number) => {
-  let url = `${API_BASE_URL}/appointments/calendar-data/`;
+  let url = `${API_BASE_URL}/appointments/calendar-data/?_t=${Date.now()}`;
   if (month && year) {
-    url += `?month=${month}&year=${year}`;
+    url += `&month=${month}&year=${year}`;
   }
   const response = await fetch(url, {
     method: 'GET',
@@ -193,7 +196,7 @@ export const getCalendarData = async (token: string, month?: number, year?: numb
 };
 
 export const getFinanceReport = async (token: string, dateFrom: string, dateTo: string) => {
-  const url = `${API_BASE_URL}/finance/report/?date_from=${dateFrom}&date_to=${dateTo}`;
+  const url = `${API_BASE_URL}/finance/report/?date_from=${dateFrom}&date_to=${dateTo}&_t=${Date.now()}`;
   const response = await fetch(url, {
     method: 'GET',
     headers: getHeaders(token),
@@ -213,7 +216,7 @@ export const getActivityLogs = async (
   date: string = '',
   month: string = ''
 ) => {
-  const params = new URLSearchParams({ page: page.toString() });
+  const params = new URLSearchParams({ page: page.toString(), _t: Date.now().toString() });
   if (search) params.append('search', search);
   if (action_type && action_type !== 'ALL') params.append('action_type', action_type);
   if (date) params.append('date', date);
@@ -228,7 +231,7 @@ export const getActivityLogs = async (
 };
 
 export const getSecretaireStats = async (token: string) => {
-  const response = await fetch(`${API_BASE_URL}/users/secretaire-stats/`, {
+  const response = await fetch(`${API_BASE_URL}/users/secretaire-stats/?_t=${Date.now()}`, {
     method: 'GET',
     headers: getHeaders(token),
   });
@@ -238,7 +241,7 @@ export const getSecretaireStats = async (token: string) => {
 
 // --- Consultations API ---
 export const getConsultations = async (patientId: number, token: string) => {
-  const response = await fetch(`${API_BASE_URL}/appointments/patients/${patientId}/consultations/`, {
+  const response = await fetch(`${API_BASE_URL}/appointments/patients/${patientId}/consultations/?_t=${Date.now()}`, {
     method: 'GET',
     headers: getHeaders(token),
   });

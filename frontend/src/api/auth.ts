@@ -1,6 +1,7 @@
-// In production: Nginx proxies /api/ → Django container (works from any LAN IP).
-// In development: Vite's proxy (vite.config.ts) forwards /api/ → localhost:8000.
-export const API_BASE_URL = '/api';
+// Dynamiquement lire l'URL du serveur depuis Electron (config.json) si disponible
+export const API_BASE_URL = typeof window !== 'undefined' && (window as any).electronAPI?.getServerUrl()
+  ? `${(window as any).electronAPI.getServerUrl()}/api`
+  : '/api';
 
 
 export const registerMedecin = async (medecinData: Record<string, string>) => {

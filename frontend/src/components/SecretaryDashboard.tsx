@@ -140,9 +140,26 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
     }
   };
 
+  // Référence mutable pour toujours appeler la dernière version de fetchData
+  // sans jamais avoir besoin de nettoyer ou recréer l'intervalle
+  const fetchRef = React.useRef(fetchData);
+  React.useEffect(() => {
+    fetchRef.current = fetchData;
+  }, [fetchData]);
+
   useEffect(() => {
-    fetchData();
-  }, [currentDate]);
+    // 1. Déclenchement initial
+    fetchRef.current();
+
+    // 2. Sychronisation en temps réel : Polling silencieux et robuste toutes les 5 secondes
+    const intervalId = setInterval(() => {
+      console.log("Polling triggered at:", new Date().toLocaleTimeString());
+      fetchRef.current().catch(err => console.error("Polling Error:", err));
+    }, 5000);
+
+    // 3. Nettoyage uniquement au démontage complet du composant
+    return () => clearInterval(intervalId);
+  }, []);
 
   // ==================== ACTIONS: RENDEZ-VOUS & QUEUE ====================
   const handleBookRdv = async (e: React.FormEvent) => {
@@ -568,9 +585,9 @@ export default function SecretaryDashboard({ user, onLogout }: SecretaryDashboar
                                   {item.etat_actuel === 'EN_CONSULT' && (
                                     <span className="status-tag warning">En Consultation</span>
                                   )}
-                                  {item.etat_actuel === 'TERMINE' && (
+                                  {(item.etat_actuel === 'TERMINE' || item.etat_actuel === 'PENDING_PAYMENT') && (
                                     <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                                      <span className="status-tag success">Terminé</span>
+                                      <span className="status-tag success">En Attente de Paiement</span>
                                       <button 
                                         className="btn btn-success btn-sm"
                                         onClick={() => handleOpenPayModal(item.rdv)}

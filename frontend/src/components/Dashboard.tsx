@@ -103,9 +103,25 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
     }
   };
 
+  // Référence mutable pour toujours appeler la dernière version de fetchDoctorQueue
+  // sans jamais avoir besoin de nettoyer ou recréer l'intervalle
+  const fetchDoctorQueueRef = React.useRef(fetchDoctorQueue);
   React.useEffect(() => {
-    fetchDoctorQueue();
-  }, [currentDate]);
+    fetchDoctorQueueRef.current = fetchDoctorQueue;
+  }, [fetchDoctorQueue]);
+
+  React.useEffect(() => {
+    // 1. Déclenchement initial
+    fetchDoctorQueueRef.current();
+
+    // 2. Sychronisation en temps réel : Polling silencieux et robuste toutes les 5 secondes
+    const intervalId = setInterval(() => {
+      fetchDoctorQueueRef.current();
+    }, 5000);
+
+    // 3. Nettoyage uniquement au démontage complet du composant
+    return () => clearInterval(intervalId);
+  }, []);
 
   // PATIENTS REGISTER STATE
   const [searchTerm, setSearchTerm] = useState('');

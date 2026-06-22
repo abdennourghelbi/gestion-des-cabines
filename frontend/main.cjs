@@ -1,36 +1,63 @@
-const { app, BrowserWindow, session } = require('electron');
+const { app, BrowserWindow, session, ipcMain, dialog } = require('electron');
 const path = require('path');
+const fs = require('fs');
 
 let mainWindow;
+let resolvedServerUrl = 'http://localhost:8000'; // Default fallback
+
+// ─── SAFE CONFIG LOADER ──────────────────────────────────────────────────────
+function loadServerConfig() {
+  try {
+    const exePath = process.execPath;
+    const configPath = path.join(path.dirname(exePath), 'config.json');
+    const altConfigPath = path.join(process.cwd(), 'config.json');
+    
+    let targetConfigPath = null;
+
+    if (fs.existsSync(configPath)) {
+      targetConfigPath = configPath;
+    } else if (fs.existsSync(altConfigPath)) {
+      targetConfigPath = altConfigPath;
+    }
+
+    if (targetConfigPath) {
+      const configData = fs.readFileSync(targetConfigPath, 'utf-8');
+      const config = JSON.parse(configData);
+      if (config.SERVER_URL) {
+        resolvedServerUrl = config.SERVER_URL;
+      }
+    } else {
+      // In development, this is perfectly normal, so we don't alert unless packaged
+      if (app.isPackaged) {
+        dialog.showErrorBox(
+          "Fichier de configuration introuvable",
+          "Le fichier config.json n'a pas été trouvé à côté de Clinix.exe.\nL'application tentera de se connecter à localhost par défaut."
+        );
+      }
+    }
+  } catch (error) {
+    dialog.showErrorBox(
+      "Erreur Critique : Lecture de config.json",
+      `Une erreur est survenue lors de la lecture ou de l'analyse du fichier config.json.\n\nDétails techniques :\n${error.toString()}`
+    );
+  }
+}
+
+// IPC Handler to serve the URL to the renderer synchronously
+ipcMain.on('get-server-url', (event) => {
+  event.returnValue = resolvedServerUrl;
+});
 
 // ─── Content-Security-Policy (Production only) ────────────────────────────────
-//
-// WHY is CSP only applied in PRODUCTION?
-//
-//   In development, Vite's dev server fundamentally requires:
-//     - 'unsafe-eval'   → for HMR source map evaluation
-//     - 'unsafe-inline' → for @vitejs/plugin-react's Fast Refresh preamble script
-//   Any attempt to intercept and filter headers via onHeadersReceived in dev
-//   mode risks interfering with Vite's module loading and causes a blank screen.
-//
-//   The Electron warning itself says: "This warning will not show up once the
-//   app is packaged." → so the CSP warning in dev is expected and harmless.
-//
-//   In production (app.isPackaged = true): strict CSP, no eval, no inline.
-//   The Electron security warning disappears permanently.
-//
-// ─────────────────────────────────────────────────────────────────────────────
 const CSP_PROD =
   "default-src 'self' file:; " +
   "script-src 'self'; " +
   "style-src 'self' 'unsafe-inline'; " +
   "img-src 'self' data: http://localhost:8000; " +
   "font-src 'self' data:; " +
-  "connect-src 'self' http://localhost:8000;";
+  "connect-src 'self' *;"; // * is used temporarily for debugging so CORS won't block the LAN IP
 
 function applyCSP() {
-  // Skip CSP in development — Vite needs full script execution freedom.
-  // The Electron warning is informational only and disappears once packaged.
   if (!app.isPackaged) return;
 
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
@@ -43,6 +70,7 @@ function applyCSP() {
   });
 }
 
+// ─── WINDOW CREATION ─────────────────────────────────────────────────────────
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -50,21 +78,42 @@ function createWindow() {
     minWidth: 1000,
     minHeight: 700,
     webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
-      webSecurity: true,
-      allowRunningInsecureContent: false,
+      webSecurity: false, // Bypass CORS when loading from file://
+      allowRunningInsecureContent: true, // Allow http:// requests over file://
     },
-    title: 'Clinix - Cabinet Médical',
+    title: 'Clinix - Cabinet Médical'
   });
 
-  if (process.env.NODE_ENV === 'development' || !app.isPackaged) {
-    mainWindow.loadURL('http://localhost:5173');
-    mainWindow.webContents.openDevTools();
-  } else {
-    mainWindow.loadFile(path.join(__dirname, 'dist', 'index.html'));
+  // OPEN DEVTOOLS INSTANTLY FOR DEBUGGING (Force enabled for troubleshooting)
+  mainWindow.webContents.openDevTools({ mode: 'detach' });
+
+  // Load the app
+  try {
+    if (process.env.NODE_ENV === 'development' || !app.isPackaged) {
+      mainWindow.loadURL('http://localhost:5173').catch(err => {
+        dialog.showErrorBox("Failed to load Dev URL", err.toString());
+      });
+    } else {
+      const prodPath = path.join(__dirname, 'dist', 'index.html');
+      mainWindow.loadFile(prodPath).catch(err => {
+        dialog.showErrorBox("Failed to load Local File", `Attempted path: ${prodPath}\n\nError: ${err.toString()}`);
+      });
+    }
+  } catch (err) {
+    dialog.showErrorBox("Uncaught Window Error", err.toString());
   }
+
+  // Monitor crashed events
+  mainWindow.webContents.on('crashed', (e) => {
+    dialog.showErrorBox("WebContents Crashed", "The renderer process has crashed.");
+  });
+  mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
+    dialog.showErrorBox("Load Failed", `Failed to load: ${validatedURL}\nError: ${errorDescription} (${errorCode})`);
+  });
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -72,7 +121,8 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
-  applyCSP();      // no-op in dev, strict CSP in production
+  loadServerConfig(); // Safely load the config before creating the window
+  applyCSP();
   createWindow();
 
   app.on('activate', () => {

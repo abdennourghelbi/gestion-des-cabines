@@ -10,7 +10,33 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "electron": "electron .",
-    "start": "concurrently -k \"npm run dev\" \"cross-env NODE_ENV=development electron .\""
+    "start": "concurrently -k \"npm run dev\" \"cross-env NODE_ENV=development electron .\"",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder",
+    "deploy": "node build-deploy.js"
+  },
+  "build": {
+    "appId": "com.clinix.app",
+    "productName": "Clinix - Cabinet Médical",
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Clinix"
+    },
+    "files": [
+      "dist/**/*",
+      "main.cjs",
+      "preload.cjs",
+      "package.json"
+    ]
   },
   "dependencies": {
     "@fontsource/inter": "^5.2.8",
