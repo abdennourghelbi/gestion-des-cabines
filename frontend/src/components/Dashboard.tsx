@@ -18,8 +18,10 @@ import {
   Building2,
   Plus,
   Edit2,
-  Microscope
+  Microscope,
+  BarChart2
 } from 'lucide-react';
+import { LineChart, Line, BarChart, Bar, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { addSecretaire } from '../api/auth';
 import { 
   getLiveQueue, 
@@ -31,7 +33,7 @@ import {
   getConsultations,
   createConsultation,
   updateConsultation,
-  updatePatient
+  fetchConsultationMetricLabels,
 } from '../api/appointments';
 import type { UserProfile, LiveQueueItem, Appointment, Medicament, Patient, CalendarData, FinanceData } from '../types';
 const MedicamentCatalog = lazy(() => import('./MedicamentCatalog'));
@@ -241,9 +243,13 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
   const [showConsultationModal, setShowConsultationModal] = useState(false);
   const [editingConsultationId, setEditingConsultationId] = useState<number | null>(null);
   const [isSubmittingConsultation, setIsSubmittingConsultation] = useState(false);
+  const [metricLabels, setMetricLabels] = useState<string[]>([]);
+  const [selectedMetricToAnalyze, setSelectedMetricToAnalyze] = useState<string>('');
+  const [chartFormat, setChartFormat] = useState<'line' | 'bar' | 'area'>('line');
   const [consultationForm, setConsultationForm] = useState({
     date_consultation: new Date().toISOString().split('T')[0],
-    observation: ''
+    observation: '',
+    metrics: [] as any[]
   });
 
   const fetchConsultations = async (patientId: number) => {
@@ -257,11 +263,61 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
     }
   };
 
+  // --- Analytics Chart Data ---
+  const getChartData = () => {
+    if (!selectedMetricToAnalyze || !patientConsultations || patientConsultations.length === 0) return [];
+
+    const sortedConsultations = [...patientConsultations].sort(
+      (a, b) => new Date(a.date_consultation).getTime() - new Date(b.date_consultation).getTime()
+    );
+
+    const data: any[] = [];
+    sortedConsultations.forEach(c => {
+      if (c.metrics && Array.isArray(c.metrics)) {
+        const targetMetric = c.metrics.find((m: any) => m.label === selectedMetricToAnalyze);
+        if (targetMetric) {
+          data.push({
+            date: c.date_consultation,
+            value: targetMetric.value,
+            unit: targetMetric.unit
+          });
+        }
+      }
+    });
+
+    return data;
+  };
+  const chartData = getChartData();
+  const availableMetricsToAnalyze = Array.from(
+    new Set(
+      patientConsultations.flatMap(c => (c.metrics || []).map((m: any) => m.label))
+    )
+  );
+
+  React.useEffect(() => {
+    if (availableMetricsToAnalyze.length > 0 && !selectedMetricToAnalyze) {
+      setSelectedMetricToAnalyze(availableMetricsToAnalyze[0]);
+    }
+  }, [availableMetricsToAnalyze, selectedMetricToAnalyze]);
+
   React.useEffect(() => {
     if (selectedPatientId && patientActiveTab === 'consultations') {
       fetchConsultations(selectedPatientId);
     }
   }, [patientActiveTab, selectedPatientId]);
+
+  React.useEffect(() => {
+    const loadLabels = async () => {
+      const token = localStorage.getItem('clinix_access_token');
+      if (token) {
+        try {
+          const labels = await fetchConsultationMetricLabels(token);
+          setMetricLabels(labels);
+        } catch (e) {}
+      }
+    };
+    loadLabels();
+  }, []);
 
   const handleConsultationSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -272,15 +328,15 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
       if (!token) throw new Error("Non authentifié");
 
       if (editingConsultationId) {
-        await updateConsultation(editingConsultationId, token, consultationForm.observation, consultationForm.date_consultation);
+        await updateConsultation(editingConsultationId, token, consultationForm.observation, consultationForm.date_consultation, consultationForm.metrics);
         toast.success("Consultation modifiée avec succès.");
       } else {
-        await createConsultation(selectedPatientId, token, consultationForm.observation, consultationForm.date_consultation);
+        await createConsultation(selectedPatientId, token, consultationForm.observation, consultationForm.date_consultation, consultationForm.metrics);
         toast.success("Consultation ajoutée avec succès.");
       }
       setShowConsultationModal(false);
       setEditingConsultationId(null);
-      setConsultationForm({ date_consultation: new Date().toISOString().split('T')[0], observation: '' });
+      setConsultationForm({ date_consultation: new Date().toISOString().split('T')[0], observation: '', metrics: [] });
       fetchConsultations(selectedPatientId);
     } catch (error: any) {
       toast.error(error.message || "Erreur lors de l'enregistrement de la consultation");
@@ -292,7 +348,8 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
   const openEditConsultation = (c: any) => {
     setConsultationForm({
       date_consultation: c.date_consultation,
-      observation: c.observation
+      observation: c.observation,
+      metrics: c.metrics || []
     });
     setEditingConsultationId(c.id);
     setShowConsultationModal(true);
@@ -808,7 +865,7 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
                                 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
                                 onClick={() => {
                                   setEditingConsultationId(null);
-                                  setConsultationForm({ date_consultation: new Date().toISOString().split('T')[0], observation: '' });
+                                  setConsultationForm({ date_consultation: new Date().toISOString().split('T')[0], observation: '', metrics: [] });
                                   setShowConsultationModal(true);
                                 }}
                               >
@@ -840,8 +897,89 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
                                     <div style={{ background: 'var(--bg-secondary)', padding: '12px', borderRadius: '6px', whiteSpace: 'pre-wrap', color: 'var(--text-secondary)', fontSize: '14px', lineHeight: '1.6' }}>
                                       {c.observation}
                                     </div>
+                                    {c.metrics && c.metrics.length > 0 && (
+                                      <div style={{ marginTop: '10px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                                        {c.metrics.map((m: any, i: number) => (
+                                          <div key={i} style={{ background: 'var(--surface-color)', padding: '4px 8px', borderRadius: '4px', fontSize: '13px', border: '1px solid var(--border-color)', color: 'var(--text-primary)' }}>
+                                            <Activity size={12} style={{ marginRight: '4px', display: 'inline' }} color="var(--primary)" />
+                                            <strong>{m.label}:</strong> {m.value} {m.unit}
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
                                   </div>
                                 ))}
+                              </div>
+                            )}
+
+                            {/* Analytics Dashboard */}
+                            {availableMetricsToAnalyze.length > 0 && (
+                              <div className="glass-panel animate-fade-in" style={{ padding: '20px', marginTop: '30px', borderLeft: '4px solid var(--primary)' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+                                  <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <BarChart2 size={20} color="var(--primary)" /> Tableau de Bord Analytique
+                                  </h3>
+                                  <div style={{ display: 'flex', gap: '10px' }}>
+                                    <select 
+                                      className="form-input" 
+                                      style={{ padding: '6px 12px', minWidth: '150px' }}
+                                      value={selectedMetricToAnalyze}
+                                      onChange={(e) => setSelectedMetricToAnalyze(e.target.value)}
+                                    >
+                                      {availableMetricsToAnalyze.map(m => (
+                                        <option key={m} value={m}>{m}</option>
+                                      ))}
+                                    </select>
+                                    <select 
+                                      className="form-input" 
+                                      style={{ padding: '6px 12px' }}
+                                      value={chartFormat}
+                                      onChange={(e) => setChartFormat(e.target.value as any)}
+                                    >
+                                      <option value="line">Courbe</option>
+                                      <option value="bar">Barres</option>
+                                      <option value="area">Zone</option>
+                                    </select>
+                                  </div>
+                                </div>
+                                <div style={{ width: '100%', height: '300px' }}>
+                                  <ResponsiveContainer width="100%" height="100%">
+                                    {chartFormat === 'line' ? (
+                                      <LineChart data={chartData} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+                                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" />
+                                        <XAxis dataKey="date" stroke="var(--text-muted)" />
+                                        <YAxis stroke="var(--text-muted)" />
+                                        <Tooltip 
+                                          contentStyle={{ background: 'var(--surface-color)', border: '1px solid var(--border-color)', borderRadius: '8px', color: 'var(--text-primary)' }}
+                                          formatter={(value: any, name: string, props: any) => [`${value} ${props.payload.unit || ''}`, selectedMetricToAnalyze]}
+                                        />
+                                        <Line type="monotone" dataKey="value" stroke="var(--primary)" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} />
+                                      </LineChart>
+                                    ) : chartFormat === 'bar' ? (
+                                      <BarChart data={chartData} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+                                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" />
+                                        <XAxis dataKey="date" stroke="var(--text-muted)" />
+                                        <YAxis stroke="var(--text-muted)" />
+                                        <Tooltip 
+                                          contentStyle={{ background: 'var(--surface-color)', border: '1px solid var(--border-color)', borderRadius: '8px', color: 'var(--text-primary)' }}
+                                          formatter={(value: any, name: string, props: any) => [`${value} ${props.payload.unit || ''}`, selectedMetricToAnalyze]}
+                                        />
+                                        <Bar dataKey="value" fill="var(--primary)" radius={[4, 4, 0, 0]} />
+                                      </BarChart>
+                                    ) : (
+                                      <AreaChart data={chartData} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+                                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" />
+                                        <XAxis dataKey="date" stroke="var(--text-muted)" />
+                                        <YAxis stroke="var(--text-muted)" />
+                                        <Tooltip 
+                                          contentStyle={{ background: 'var(--surface-color)', border: '1px solid var(--border-color)', borderRadius: '8px', color: 'var(--text-primary)' }}
+                                          formatter={(value: any, name: string, props: any) => [`${value} ${props.payload.unit || ''}`, selectedMetricToAnalyze]}
+                                        />
+                                        <Area type="monotone" dataKey="value" stroke="var(--primary)" fill="var(--primary)" fillOpacity={0.2} strokeWidth={3} />
+                                      </AreaChart>
+                                    )}
+                                  </ResponsiveContainer>
+                                </div>
                               </div>
                             )}
 
@@ -873,6 +1011,57 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
                                         required 
                                         style={{ resize: 'vertical' }}
                                       />
+                                    </div>
+
+                                    {/* Patient Vital Signs Tracker */}
+                                    <div className="form-group" style={{ background: 'var(--bg-secondary)', padding: '15px', borderRadius: '8px', marginTop: '15px' }}>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+                                        <Activity size={18} color="var(--primary)" />
+                                        <h4 style={{ margin: 0 }}>Signes Vitaux & Métriques</h4>
+                                      </div>
+                                      
+                                      <div style={{ display: 'flex', gap: '10px', marginBottom: '15px', flexWrap: 'wrap' }}>
+                                        <select id="metric-label-select" className="form-input" style={{ flex: 1, minWidth: '150px' }}>
+                                          <option value="">Sélectionner...</option>
+                                          {metricLabels.map(label => <option key={label} value={label}>{label}</option>)}
+                                        </select>
+                                        <input type="number" id="metric-value-input" className="form-input" placeholder="Valeur" style={{ width: '100px' }} step="any" />
+                                        <input type="text" id="metric-unit-input" className="form-input" placeholder="Unité (ex: kg)" style={{ width: '100px' }} />
+                                        <button type="button" className="btn btn-outline" style={{ padding: '8px 12px' }} onClick={() => {
+                                          const label = (document.getElementById('metric-label-select') as HTMLSelectElement).value;
+                                          const value = parseFloat((document.getElementById('metric-value-input') as HTMLInputElement).value);
+                                          const unit = (document.getElementById('metric-unit-input') as HTMLInputElement).value;
+                                          if (label && !isNaN(value)) {
+                                            setConsultationForm(prev => ({
+                                              ...prev,
+                                              metrics: [...prev.metrics, { label, value, unit }]
+                                            }));
+                                            (document.getElementById('metric-label-select') as HTMLSelectElement).value = '';
+                                            (document.getElementById('metric-value-input') as HTMLInputElement).value = '';
+                                            (document.getElementById('metric-unit-input') as HTMLInputElement).value = '';
+                                          }
+                                        }}>
+                                          <Plus size={16} /> Ajouter
+                                        </button>
+                                      </div>
+
+                                      {consultationForm.metrics.length > 0 && (
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                          {consultationForm.metrics.map((m: any, i: number) => (
+                                            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--surface-color)', padding: '8px 12px', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
+                                              <span><strong>{m.label}:</strong> {m.value} {m.unit}</span>
+                                              <button type="button" style={{ background: 'none', border: 'none', color: 'var(--danger-color)', cursor: 'pointer' }} onClick={() => {
+                                                setConsultationForm(prev => ({
+                                                  ...prev,
+                                                  metrics: prev.metrics.filter((_, idx) => idx !== i)
+                                                }));
+                                              }}>
+                                                <X size={16} />
+                                              </button>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      )}
                                     </div>
                                     <div className="modal-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
                                       <button type="button" className="btn btn-secondary" onClick={() => setShowConsultationModal(false)}>Annuler</button>

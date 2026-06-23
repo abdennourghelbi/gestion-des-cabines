@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Appointment, LiveQueue, Patient, Medicament, Ordonnance, PrescriptionItem, Consultation, Analyse, AnalyseItem
+from .models import Appointment, LiveQueue, Patient, Medicament, Ordonnance, PrescriptionItem, Consultation, Analyse, AnalyseItem, ConsultationMetric
 
 class AnalyseSerializer(serializers.ModelSerializer):
     class Meta:
@@ -21,11 +21,25 @@ class AnalyseItemSerializer(serializers.ModelSerializer):
         model = AnalyseItem
         fields = ['id', 'analyse_nom']
 
+class ConsultationMetricSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ConsultationMetric
+        fields = ['id', 'label', 'value', 'unit']
+
 class ConsultationSerializer(serializers.ModelSerializer):
+    metrics = ConsultationMetricSerializer(many=True, required=False)
+
     class Meta:
         model = Consultation
-        fields = ['id', 'patient', 'medecin', 'date_consultation', 'observation', 'created_at']
+        fields = ['id', 'patient', 'medecin', 'date_consultation', 'observation', 'created_at', 'metrics']
         read_only_fields = ['medecin', 'created_at']
+
+    def create(self, validated_data):
+        metrics_data = validated_data.pop('metrics', [])
+        consultation = Consultation.objects.create(**validated_data)
+        for metric_data in metrics_data:
+            ConsultationMetric.objects.create(consultation=consultation, **metric_data)
+        return consultation
 
 # Minimal Patient Serializer to avoid cross-app model mismatches
 class PatientMinimalSerializer(serializers.ModelSerializer):

@@ -249,11 +249,14 @@ export const getConsultations = async (patientId: number, token: string) => {
   return response.json();
 };
 
-export const createConsultation = async (patientId: number, token: string, observation: string, date_consultation: string) => {
+export const createConsultation = async (patientId: number, token: string, observation: string, date_consultation: string, metrics?: any[]) => {
+  const bodyData: any = { observation, date_consultation };
+  if (metrics && metrics.length > 0) bodyData.metrics = metrics;
+  
   const response = await fetch(`${API_BASE_URL}/appointments/patients/${patientId}/consultations/`, {
     method: 'POST',
     headers: getHeaders(token),
-    body: JSON.stringify({ observation, date_consultation }),
+    body: JSON.stringify(bodyData),
   });
   if (!response.ok) {
     const err = await response.json().catch(() => null);
@@ -262,15 +265,29 @@ export const createConsultation = async (patientId: number, token: string, obser
   return response.json();
 };
 
-export const updateConsultation = async (consultationId: number, token: string, observation: string, date_consultation: string) => {
+export const updateConsultation = async (consultationId: number, token: string, observation: string, date_consultation: string, metrics?: any[]) => {
+  const bodyData: any = { observation, date_consultation };
+  if (metrics && metrics.length > 0) bodyData.metrics = metrics;
+
   const response = await fetch(`${API_BASE_URL}/appointments/consultations/${consultationId}/`, {
     method: 'PUT',
     headers: getHeaders(token),
-    body: JSON.stringify({ observation, date_consultation }),
+    body: JSON.stringify(bodyData),
   });
   if (!response.ok) {
     const err = await response.json().catch(() => null);
     throw err || new Error('Erreur modification consultation');
+  }
+  return response.json();
+};
+
+export const fetchConsultationMetricLabels = async (token: string) => {
+  const response = await fetch(`${API_BASE_URL}/appointments/consultation-metrics/labels/`, {
+    method: 'GET',
+    headers: getHeaders(token),
+  });
+  if (!response.ok) {
+    throw new Error('Erreur récupération des labels de métriques');
   }
   return response.json();
 };

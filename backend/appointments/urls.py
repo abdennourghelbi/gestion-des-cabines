@@ -18,7 +18,8 @@ from .views import (
     AnalyseDeleteView,
     OrdonnanceCreateListView,
     ConsultationListCreateView,
-    ConsultationUpdateView
+    ConsultationUpdateView,
+    ConsultationMetricLabelsView
 )
 
 urlpatterns = [
@@ -50,6 +51,7 @@ urlpatterns = [
     path('patients/<int:patient_id>/ordonnances/', OrdonnanceCreateListView.as_view(), name='ordonnance-list-create'),
     
     # الاستشارات:
+    path('consultation-metrics/labels/', ConsultationMetricLabelsView.as_view(), name='consultation-metric-labels'),
     path('patients/<int:patient_id>/consultations/', ConsultationListCreateView.as_view(), name='consultation-list-create'),
     path('consultations/<int:pk>/', ConsultationUpdateView.as_view(), name='consultation-update'),
 ]

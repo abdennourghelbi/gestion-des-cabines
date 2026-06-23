@@ -620,6 +620,25 @@ class OrdonnanceCreateListView(APIView):
 from .models import Consultation
 from .serializers import ConsultationSerializer
 
+class ConsultationMetricLabelsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        labels = [
+            "Glycémie",
+            "Tension Systolique",
+            "Tension Diastolique",
+            "Fréquence Cardiaque",
+            "Température",
+            "Poids",
+            "Taille",
+            "Saturation en Oxygène (SpO2)",
+            "Cholestérol",
+            "Hémoglobine Glyquée (HbA1c)",
+            "IMC"
+        ]
+        return Response(labels, status=status.HTTP_200_OK)
+
 class ConsultationListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 

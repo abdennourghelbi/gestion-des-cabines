@@ -235,4 +235,15 @@ class Consultation(models.Model):
         ordering = ["-date_consultation", "-created_at"]
 
     def __str__(self):
-        return f"Consultation de {self.patient} le {self.date_consultation}"
+        return f"Consultation de {self.patient} le {self.date_consultation}"
+
+
+class ConsultationMetric(models.Model):
+    """Medical metrics (vital signs) recorded during a consultation."""
+    consultation = models.ForeignKey(Consultation, on_delete=models.CASCADE, related_name="metrics")
+    label = models.CharField(max_length=255)
+    value = models.FloatField()
+    unit = models.CharField(max_length=50, blank=True, null=True)
+
+    def __str__(self):
+        return f"{self.label}: {self.value} {self.unit or ''}"

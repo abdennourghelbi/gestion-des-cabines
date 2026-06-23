@@ -29,7 +29,7 @@ export default function QueueTable({ queueList, userRole, onStatusChange, onTerm
               </div>
             </div>
             <div className="item-actions">
-              {userRole === 'SECRETAIRE' && item.etat_actuel === 'PRESENT' && (
+              {(userRole === 'SECRETAIRE' || userRole === 'MEDECIN') && item.etat_actuel === 'PRESENT' && (
                 <span className="status-tag active">En salle d'attente</span>
               )}
               {userRole === 'SECRETAIRE' && item.etat_actuel === 'EN_ATTENTE' && (
@@ -38,15 +38,6 @@ export default function QueueTable({ queueList, userRole, onStatusChange, onTerm
                   onClick={() => onStatusChange(item.rdv.id, 'PRESENT')}
                 >
                   Marquer Présent
-                </button>
-              )}
-
-              {userRole === 'MEDECIN' && (item.etat_actuel === 'PRESENT' || item.etat_actuel === 'EN_ATTENTE') && (
-                <button 
-                  className="btn btn-primary btn-sm"
-                  onClick={() => onStatusChange(item.rdv.id, 'EN_CONSULT')}
-                >
-                  Faire entrer
                 </button>
               )}
 
