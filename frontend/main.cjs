@@ -8,10 +8,16 @@ let resolvedServerUrl = 'http://localhost:8000'; // Default fallback
 // ─── SAFE CONFIG LOADER ──────────────────────────────────────────────────────
 function loadServerConfig() {
   try {
-    const exePath = process.execPath;
-    const configPath = path.join(path.dirname(exePath), 'config.json');
+    // app.getPath('exe') always resolves to the real installed .exe location —
+    // even after an NSIS install — while process.execPath can resolve to the
+    // Electron binary buried inside the ASAR archive and miss config.json.
+    const exeDir = app.isPackaged
+      ? path.dirname(app.getPath('exe'))
+      : __dirname;
+
+    const configPath    = path.join(exeDir, 'config.json');
     const altConfigPath = path.join(process.cwd(), 'config.json');
-    
+
     let targetConfigPath = null;
 
     if (fs.existsSync(configPath)) {
@@ -27,11 +33,10 @@ function loadServerConfig() {
         resolvedServerUrl = config.SERVER_URL;
       }
     } else {
-      // In development, this is perfectly normal, so we don't alert unless packaged
       if (app.isPackaged) {
         dialog.showErrorBox(
           "Fichier de configuration introuvable",
-          "Le fichier config.json n'a pas été trouvé à côté de Clinix.exe.\nL'application tentera de se connecter à localhost par défaut."
+          `Le fichier config.json n'a pas été trouvé à côté de l'exécutable.\n\nChemin attendu :\n${configPath}\n\nL'application tentera de se connecter à localhost par défaut.`
         );
       }
     }
@@ -88,8 +93,10 @@ function createWindow() {
     title: 'Clinix - Cabinet Médical'
   });
 
-  // OPEN DEVTOOLS INSTANTLY FOR DEBUGGING (Force enabled for troubleshooting)
-  mainWindow.webContents.openDevTools({ mode: 'detach' });
+  // Open DevTools in development only — closed in production
+  if (!app.isPackaged) {
+    mainWindow.webContents.openDevTools({ mode: 'detach' });
+  }
 
   // Load the app
   try {
@@ -98,6 +105,8 @@ function createWindow() {
         dialog.showErrorBox("Failed to load Dev URL", err.toString());
       });
     } else {
+      // electron-builder's "files": ["dist/**/*"] copies dist WITH its directory
+      // structure into the ASAR, so index.html lives at app.asar/dist/index.html
       const prodPath = path.join(__dirname, 'dist', 'index.html');
       mainWindow.loadFile(prodPath).catch(err => {
         dialog.showErrorBox("Failed to load Local File", `Attempted path: ${prodPath}\n\nError: ${err.toString()}`);

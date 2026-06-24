@@ -22,7 +22,19 @@ backend/media/
 # ── Frontend build output ──────────────────────────────────────────────────────
 frontend/dist/
 frontend/node_modules/
+frontend/release/
 
 # Ignore IDE settings
 .vscode/
-.idea/
+.idea/
+
+# ── Electron Builder output: ignore unpacked dirs & cache, but keep .exe ───────
+# ── Electron Builder output: ignore everything inside build folders ───────────
+/Clinix - Cabinet Médical/
+/Clinix - Secrétaire/
+**/dist/
+*.exe
+
+# Also ignore electron-builder cache
+frontend/.cache/
+frontend/dist-electron/
