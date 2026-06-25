@@ -223,7 +223,7 @@ h1, h2, h3, h4, h5, h6 {
 
 @media print {
   @page {
-    size: A4 portrait;
+    size: A3 portrait;
     margin: 0mm;
   }
 

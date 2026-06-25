@@ -343,8 +343,21 @@ class ReorderQueueView(APIView):
 class PatientListView(APIView):
     permission_classes = [IsAuthenticated]
 
+    def _get_medecin_user(self, request):
+        """Return the doctor User regardless of whether the caller is MEDECIN or SECRETAIRE."""
+        if request.user.role == 'MEDECIN':
+            return request.user
+        elif request.user.role == 'SECRETAIRE':
+            return request.user.secretaire_profile.medecin_employeur.user
+        return None
+
     def get(self, request):
-        patients = Patient.objects.all()
+        medecin_user = self._get_medecin_user(request)
+        if medecin_user is None:
+            return Response({"error": "Non autorisé."}, status=status.HTTP_403_FORBIDDEN)
+
+        # Isolate to only this doctor's patients
+        patients = Patient.objects.filter(doctor=medecin_user)
 
         filter_type = request.query_params.get('filter')
         start_date = request.query_params.get('start_date')
@@ -387,9 +400,20 @@ class PatientListView(APIView):
 class PatientDetailView(APIView):
     permission_classes = [IsAuthenticated]
 
+    def _get_medecin_user(self, request):
+        if request.user.role == 'MEDECIN':
+            return request.user
+        elif request.user.role == 'SECRETAIRE':
+            return request.user.secretaire_profile.medecin_employeur.user
+        return None
+
     def get(self, request, pk):
+        medecin_user = self._get_medecin_user(request)
+        if medecin_user is None:
+            return Response({"error": "Non autorisé."}, status=status.HTTP_403_FORBIDDEN)
+
         try:
-            patient = Patient.objects.get(pk=pk)
+            patient = Patient.objects.get(pk=pk, doctor=medecin_user)
         except Patient.DoesNotExist:
             return Response({"error": "Patient introuvable"}, status=status.HTTP_404_NOT_FOUND)
 
@@ -444,11 +468,12 @@ class PatientDetailView(APIView):
         }, status=status.HTTP_200_OK)
 
     def patch(self, request, pk):
-        if request.user.role not in ['MEDECIN', 'SECRETAIRE']:
+        medecin_user = self._get_medecin_user(request)
+        if medecin_user is None:
             return Response({"error": "Non autorisé."}, status=status.HTTP_403_FORBIDDEN)
             
         try:
-            patient = Patient.objects.get(pk=pk)
+            patient = Patient.objects.get(pk=pk, doctor=medecin_user)
         except Patient.DoesNotExist:
             return Response({"error": "Patient introuvable"}, status=status.HTTP_404_NOT_FOUND)
 

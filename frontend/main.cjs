@@ -1,4 +1,4 @@
-const { app, BrowserWindow, session, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, session, ipcMain, dialog, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -90,8 +90,13 @@ function createWindow() {
       webSecurity: false, // Bypass CORS when loading from file://
       allowRunningInsecureContent: true, // Allow http:// requests over file://
     },
-    title: 'Clinix - Cabinet Médical'
+    title: 'Clinix - Cabinet Médical',
+    autoHideMenuBar: true,
+    icon: path.join(__dirname, 'public', 'appicon.ico'),
   });
+
+  // Remove the default application menu completely
+  Menu.setApplicationMenu(null);
 
   // Open DevTools in development only — closed in production
   if (!app.isPackaged) {
@@ -126,6 +131,11 @@ function createWindow() {
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+  });
+
+  // Allow child window popups for printing
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    return { action: 'allow' };
   });
 }
 

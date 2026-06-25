@@ -90,22 +90,25 @@ class AppointmentSerializer(serializers.ModelSerializer):
         secretaire_obj = self.context.get('secretaire')
         patient_info = validated_data.pop('patient_data')
 
-        # البحث أو إنشاء مريض جديد بناءً على الاسم واللقب فقط (بدون حساسية لحالة الأحرف)
         nom = patient_info['nom']
         prenom = patient_info['prenom']
 
+        # Look up existing patient belonging to THIS doctor only (isolation)
         patient_obj = Patient.objects.filter(
             nom__iexact=nom,
-            prenom__iexact=prenom
+            prenom__iexact=prenom,
+            doctor=medecin_obj
         ).first()
 
         if not patient_obj:
+            # Create a new patient and stamp the doctor
             patient_obj = Patient.objects.create(
                 nom=nom,
                 prenom=prenom,
                 date_naissance=patient_info.get('date_naissance'),
                 genre=patient_info.get('genre'),
-                telephone=patient_info.get('telephone', '')
+                telephone=patient_info.get('telephone', ''),
+                doctor=medecin_obj
             )
         else:
             new_phone = patient_info.get('telephone', '').strip()

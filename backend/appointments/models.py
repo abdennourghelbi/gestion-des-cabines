@@ -21,6 +21,14 @@ class Patient(models.Model):
     poids = models.FloatField(null=True, blank=True)
     taille = models.FloatField(null=True, blank=True)
     antecedents = models.TextField(blank=True, null=True)
+    doctor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='patients',
+        limit_choices_to={'role': 'MEDECIN'}
+    )
 
     def __str__(self):
         return f"{self.nom} {self.prenom}"

@@ -22,13 +22,13 @@
   "build": {
     "appId": "com.clinix.app",
     "productName": "Clinix - Cabinet Médical",
-    "icon": "icon.ico",
+    "icon": "appicon.ico",
     "directories": {
       "output": "../Clinix - Cabinet Médical"
     },
     "win": {
       "target": "nsis",
-      "icon": "icon.ico"
+      "icon": "appicon.ico"
     },
     "nsis": {
       "oneClick": false,
