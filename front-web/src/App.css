@@ -153,6 +153,7 @@ body, html {
   text-align: center;
   text-decoration: none;
   width: 100%;
+  font-family: inherit;
 }
 
 .portal-btn:active {
@@ -226,6 +227,7 @@ body, html {
   border: 1px solid #cbd5e1;
   border-radius: 10px;
   font-size: 1rem;
+  color: #0f172a; /* Explicitly set text color to dark */
   background-color: #f8fafc;
   box-sizing: border-box;
   font-family: inherit;
