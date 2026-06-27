@@ -38,3 +38,6 @@ frontend/release/
 # Also ignore electron-builder cache
 frontend/.cache/
 frontend/dist-electron/
+*.zip
+
+*.exe

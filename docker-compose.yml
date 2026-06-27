@@ -5,6 +5,8 @@ version: "3.9"
 #
 #  PC Médecin (Serveur) :  docker compose up -d  →  http://localhost
 #  PC Secrétaire (Client): navigateur → http://<IP_DU_MEDECIN>
+#  Portail Patients (QR) : navigateur → http://<IP_DU_MEDECIN>:5174/prendre-rdv
+#  File d'attente Séc.  : navigateur → http://<IP_DU_MEDECIN>:5174/liste-rdv
 #
 #  Volumes persistants :
 #    clinix_postgres_data  → données patients (ne jamais supprimer !)
@@ -59,7 +61,7 @@ services:
     expose:
       - "8000"                       # internal only, not published to host
 
-  # ── 3. React + Nginx Frontend ───────────────────────────────────────────────
+  # ── 3. React + Nginx Frontend (Doctor/Secretary Electron App) ─────────────
   frontend:
     build:
       context: ./frontend
@@ -71,6 +73,21 @@ services:
                          # Secretary's PC: http://<DOCTOR_LAN_IP>
     volumes:
       - clinix_media:/app/media
+    networks:
+      - clinix_network
+    depends_on:
+      - backend
+
+  # ── 4. Patient Portal + Secretary Queue (front-web) ────────────────────────
+  portal:
+    build:
+      context: ./front-web
+      dockerfile: Dockerfile
+    container_name: clinix_portal
+    restart: always
+    ports:
+      - "5174:80"        # Patient QR Portal: http://<DOCTOR_LAN_IP>:5174
+                         # Secretary Queue:   http://<DOCTOR_LAN_IP>:5174/liste-rdv
     networks:
       - clinix_network
     depends_on:
