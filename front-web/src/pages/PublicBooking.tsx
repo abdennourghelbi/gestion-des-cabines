@@ -1,10 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Clock, Users } from 'lucide-react';
+import { ArrowLeft, Clock, Users, CheckCircle } from 'lucide-react';
 import axios from 'axios';
 
-const serverIP = window.location.hostname;
-const API_BASE_URL = `http://${serverIP}:8000/api/appointments/public`;
+const API_BASE_URL = `/api/appointments/public`;
 
 interface QueueItem {
   id: number;
@@ -44,6 +43,7 @@ const PublicBooking: React.FC = () => {
   const [queueList, setQueueList] = useState<QueueItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState(false);
 
   // Fetch Available Slots
   useEffect(() => {
@@ -101,14 +101,29 @@ const PublicBooking: React.FC = () => {
         }
       };
       
-      const response = await axios.post(`${API_BASE_URL}/create/`, payload);
-      navigate(`/tracker/${response.data.id}`);
+      await axios.post(`${API_BASE_URL}/create/`, payload);
+      setSuccess(true);
+      setTimeout(() => {
+        navigate('/');
+      }, 4000);
     } catch (err: any) {
       setError(err.response?.data?.error || "Une erreur est survenue.");
     } finally {
       setLoading(false);
     }
   };
+
+  if (success) {
+    return (
+      <div className="portal-container">
+        <div className="portal-mobile-wrapper" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', padding: '20px', textAlign: 'center', backgroundColor: '#f8fafc' }}>
+          <CheckCircle size={80} color="#10b981" style={{ marginBottom: '20px' }} />
+          <h2 style={{ marginBottom: '10px', color: '#0f172a' }}>Rendez-vous Confirmé !</h2>
+          <p style={{ color: '#64748b' }}>Votre rendez-vous a été enregistré avec succès. Vous allez être redirigé vers l'accueil...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="portal-container">

@@ -3,8 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import axios from 'axios';
 
-const serverIP = window.location.hostname;
-const API_BASE_URL = `http://${serverIP}:8000/api/appointments/public`;
+const API_BASE_URL = `/api/appointments/public`;
 
 interface QueueItem {
   id: number;

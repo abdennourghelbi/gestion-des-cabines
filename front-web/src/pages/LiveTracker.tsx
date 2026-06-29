@@ -3,8 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Trash2, Edit2 } from 'lucide-react';
 import axios from 'axios';
 
-const serverIP = window.location.hostname;
-const API_BASE_URL = `http://${serverIP}:8000/api/appointments/public`;
+const API_BASE_URL = `/api/appointments/public`;
 
 interface TrackerData {
   id: number;
@@ -152,7 +151,7 @@ const LiveTracker: React.FC = () => {
             
             <div style={{ color: '#64748b', marginBottom: '15px' }}>
               <p>Date: {data.date_rdv}</p>
-              <p>Motif: {data.motif.replace('[QR] ', '')}</p>
+              <p>Motif: {data.motif?.replace('[QR] ', '') || 'Non spécifié'}</p>
             </div>
 
             {data.numero_passage && isActive && (
