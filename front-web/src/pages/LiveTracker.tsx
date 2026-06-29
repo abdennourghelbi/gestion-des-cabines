@@ -133,10 +133,10 @@ const LiveTracker: React.FC = () => {
         </header>
 
         <main className="portal-content">
-          <div className={`rdv-card highlighted`} style={{ margin: '0' }}>
+          <div className={`rdv-card highlighted ${data.statut === 'EN_CONSULT' ? 'bg-green-500 text-white' : ''}`} style={{ margin: '0' }}>
             <div className="rdv-header">
               <span className="rdv-time">{data.heure_rdv}</span>
-              <span className={`rdv-status status-${data.statut.toLowerCase()}`}>
+              <span className={`rdv-status ${data.statut === 'EN_CONSULT' ? 'bg-green-600 text-white border-green-400' : 'status-' + data.statut.toLowerCase()}`}>
                 {data.statut === 'EN_ATTENTE' ? 'En attente' : 
                  data.statut === 'PRESENT' ? 'Présent' : 
                  data.statut === 'EN_CONSULT' ? 'En consultation' : 
@@ -149,10 +149,17 @@ const LiveTracker: React.FC = () => {
               {data.patient}
             </div>
             
-            <div style={{ color: '#64748b', marginBottom: '15px' }}>
+            
+            <div style={{ color: data.statut === 'EN_CONSULT' ? '#d1fae5' : '#64748b', marginBottom: '15px' }}>
               <p>Date: {data.date_rdv}</p>
               <p>Motif: {data.motif?.replace('[QR] ', '') || 'Non spécifié'}</p>
             </div>
+
+            {data.statut === 'EN_CONSULT' && (
+              <div className="animate-pulse font-bold text-center mt-4 mb-4 text-xl" style={{ padding: '15px', background: 'rgba(255,255,255,0.2)', borderRadius: '8px' }}>
+                C'est votre tour ! Entrez chez le médecin.
+              </div>
+            )}
 
             {data.numero_passage && isActive && (
               <div style={{ 
