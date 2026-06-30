@@ -224,7 +224,14 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
     }
   };
 
-  const handlePrintReport = () => window.print();
+  const handlePrintReport = () => {
+    if ((window as any).electronAPI?.printPage) {
+      (window as any).electronAPI.printPage();
+    } else {
+      window.print();
+    }
+  };
+
 
   const fetchData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -281,6 +288,10 @@ export default function FinanceView({ userRole: _userRole, clinicName = 'Cabinet
         .tab-btn.active { background: var(--primary); color: white; box-shadow: var(--shadow-md); }
         .tab-btn:not(.active):hover { background: #f1f5f9; color: #1e293b; }
         .badge-pill { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; letter-spacing: 0.03em; }
+        @page {
+          size: A4 portrait;
+          margin: 10mm;
+        }
         @media print {
           .dashboard-sidebar,
           .main-header,

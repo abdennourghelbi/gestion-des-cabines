@@ -105,7 +105,8 @@ export default function PrescriptionTab({
     try {
       const token = localStorage.getItem('clinix_access_token');
       if (!token) return;
-      const res = await fetch(`/api/appointments/patients/${patientId}/ordonnances/`, {
+      const baseUrl = (window as any).electronAPI ? (window as any).electronAPI.getServerUrl() : '';
+      const res = await fetch(`${baseUrl}/api/appointments/patients/${patientId}/ordonnances/`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -121,7 +122,8 @@ export default function PrescriptionTab({
     try {
       const token = localStorage.getItem('clinix_access_token');
       if (!token) return;
-      const res = await fetch('/api/appointments/medicaments/', {
+      const baseUrl = (window as any).electronAPI ? (window as any).electronAPI.getServerUrl() : '';
+      const res = await fetch(`${baseUrl}/api/appointments/medicaments/`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -137,7 +139,8 @@ export default function PrescriptionTab({
     try {
       const token = localStorage.getItem('clinix_access_token');
       if (!token) return;
-      const res = await fetch('/api/appointments/analyses/', {
+      const baseUrl = (window as any).electronAPI ? (window as any).electronAPI.getServerUrl() : '';
+      const res = await fetch(`${baseUrl}/api/appointments/analyses/`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -250,7 +253,12 @@ export default function PrescriptionTab({
   const printPrescription = (ord: Ordonnance) => {
     setSelectedOrdonnance(ord);
     setTimeout(() => {
-      window.print();
+      // Use Electron IPC print if available (sandbox-compatible), else fallback to window.print()
+      if ((window as any).electronAPI?.printPage) {
+        (window as any).electronAPI.printPage();
+      } else {
+        window.print();
+      }
     }, 300);
   };
 

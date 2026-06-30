@@ -58,8 +58,8 @@ services:
     depends_on:
       db:
         condition: service_healthy   # wait for PostgreSQL to be ready
-    expose:
-      - "8000"                       # internal only, not published to host
+    ports:
+      - "8000:8000"                  # Published to host so Electron desktop app can connect
 
   # ── 3. React + Nginx Frontend (Doctor/Secretary Electron App) ─────────────
   frontend:

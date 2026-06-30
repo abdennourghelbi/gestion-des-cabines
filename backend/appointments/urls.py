@@ -1,5 +1,6 @@
 from django.urls import path
 from .views import (
+    PublicAvailabilityView, PublicCreateRendezVousView, PublicLiveQueueView, PublicTrackerView,
     CreateRendezVousView,
     CancelRendezVousView,
     LiveQueueTodayView,
@@ -54,4 +55,18 @@ urlpatterns = [
     path('consultation-metrics/labels/', ConsultationMetricLabelsView.as_view(), name='consultation-metric-labels'),
     path('patients/<int:patient_id>/consultations/', ConsultationListCreateView.as_view(), name='consultation-list-create'),
     path('consultations/<int:pk>/', ConsultationUpdateView.as_view(), name='consultation-update'),
-]
+
+    # Public APIs
+    path('public/availability/', PublicAvailabilityView.as_view(), name='public-availability'),
+    path('public/create/', PublicCreateRendezVousView.as_view(), name='public-create'),
+    path('public/live-queue/', PublicLiveQueueView.as_view(), name='public-live-queue'),
+    path('public/tracker/<int:pk>/', PublicTrackerView.as_view(), name='public-tracker'),
+
+    # Public APIs
+    path('public/availability/', PublicAvailabilityView.as_view(), name='public-availability'),
+    path('public/create/', PublicCreateRendezVousView.as_view(), name='public-create'),
+    path('public/live-queue/', PublicLiveQueueView.as_view(), name='public-live-queue'),
+    path('public/tracker/<int:pk>/', PublicTrackerView.as_view(), name='public-tracker'),
+]
+
+

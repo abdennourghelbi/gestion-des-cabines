@@ -6,6 +6,8 @@ export default defineConfig({
   base: './', // CRUCIAL for Electron: allows assets to be loaded via relative paths on file:// protocol
   plugins: [react()],
   server: {
+    port: 5176,        // Fixed port for Electron — avoids conflicts with Docker (5174) and default Vite (5173)
+    strictPort: true,  // Fail immediately instead of silently picking a different port
     // Proxy /api/ and /media/ to Django in dev — mirrors production Nginx behavior.
     // This makes the relative URL '/api' work identically in dev and prod.
     proxy: {

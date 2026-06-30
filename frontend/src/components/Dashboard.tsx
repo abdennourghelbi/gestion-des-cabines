@@ -34,6 +34,7 @@ import {
   createConsultation,
   updateConsultation,
   fetchConsultationMetricLabels,
+  updatePatient,
 } from '../api/appointments';
 import type { UserProfile, LiveQueueItem, Appointment, Medicament, Patient, CalendarData, FinanceData } from '../types';
 const MedicamentCatalog = lazy(() => import('./MedicamentCatalog'));
@@ -204,10 +205,18 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
   React.useEffect(() => {
     if (patientDetail?.info) {
       const info = patientDetail.info;
+      let formattedDate = info.date_naissance || '';
+      if (formattedDate && formattedDate.includes('/')) {
+        const parts = formattedDate.split('/');
+        if (parts.length === 3) {
+          formattedDate = `${parts[2]}-${parts[1]}-${parts[0]}`;
+        }
+      }
+
       setPatientEditForm({
         nom: info.nom || '',
         prenom: info.prenom || '',
-        date_naissance: info.date_naissance || '',
+        date_naissance: formattedDate,
         genre: info.genre || '',
         telephone: info.telephone || '',
         poids: info.poids != null ? String(info.poids) : '',
@@ -832,8 +841,13 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
                                         toast.success('Informations du patient mises à jour !');
                                         fetchPatientDetail(selectedPatientId);
                                         setIsEditingPatient(false);
-                                      } catch {
-                                        toast.error('Erreur lors de la mise à jour.');
+                                      } catch (err: unknown) {
+                                        const msg = err instanceof Error
+                                          ? err.message
+                                          : (err && typeof err === 'object' && 'error' in (err as object))
+                                            ? (err as {error: string}).error
+                                            : 'Erreur lors de la mise à jour.';
+                                        toast.error(msg);
                                       } finally {
                                         setIsSavingPatient(false);
                                       }

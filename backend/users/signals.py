@@ -12,8 +12,8 @@ def get_medecin_for_log(user, instance=None):
             return instance.medecin
         if hasattr(instance, 'appointment') and instance.appointment and hasattr(instance.appointment, 'medecin'):
             return instance.appointment.medecin
-    if user:
-        if user.role == 'SECRETAIRE' and hasattr(user, 'secretaire_profile') and user.secretaire_profile.medecin_employeur:
+    if user and not getattr(user, 'is_anonymous', False):
+        if getattr(user, 'role', None) == 'SECRETAIRE' and hasattr(user, 'secretaire_profile') and user.secretaire_profile.medecin_employeur:
             return user.secretaire_profile.medecin_employeur.user
         if user.role == 'MEDECIN':
             return user
@@ -25,7 +25,7 @@ def get_medecin_for_log(user, instance=None):
 @receiver(post_save, sender=Patient)
 def patient_saved(sender, instance, created, **kwargs):
     user = get_current_user()
-    if not user:
+    if not user or getattr(user, 'is_anonymous', False):
         return
     medecin = get_medecin_for_log(user, instance)
     if not medecin:
@@ -44,7 +44,7 @@ def patient_saved(sender, instance, created, **kwargs):
 @receiver(post_delete, sender=Patient)
 def patient_deleted(sender, instance, **kwargs):
     user = get_current_user()
-    if not user:
+    if not user or getattr(user, 'is_anonymous', False):
         return
     medecin = get_medecin_for_log(user, instance)
     if not medecin:
@@ -65,7 +65,7 @@ def patient_deleted(sender, instance, **kwargs):
 @receiver(pre_save, sender=Appointment)
 def appointment_pre_save(sender, instance, **kwargs):
     user = get_current_user()
-    if not user:
+    if not user or getattr(user, 'is_anonymous', False):
         return
     medecin = get_medecin_for_log(user, instance)
     if not medecin:
@@ -114,7 +114,7 @@ def appointment_pre_save(sender, instance, **kwargs):
 @receiver(post_save, sender=Appointment)
 def appointment_saved(sender, instance, created, **kwargs):
     user = get_current_user()
-    if not user:
+    if not user or getattr(user, 'is_anonymous', False):
         return
     medecin = get_medecin_for_log(user, instance)
     if not medecin:
@@ -136,7 +136,7 @@ def appointment_saved(sender, instance, created, **kwargs):
 @receiver(post_delete, sender=Appointment)
 def appointment_deleted(sender, instance, **kwargs):
     user = get_current_user()
-    if not user:
+    if not user or getattr(user, 'is_anonymous', False):
         return
     medecin = get_medecin_for_log(user, instance)
     if not medecin:
@@ -160,7 +160,7 @@ def appointment_deleted(sender, instance, **kwargs):
 @receiver(pre_save, sender=PaiementTranche)
 def payment_pre_save(sender, instance, **kwargs):
     user = get_current_user()
-    if not user:
+    if not user or getattr(user, 'is_anonymous', False):
         return
     medecin = get_medecin_for_log(user, instance)
     if not medecin:
@@ -186,7 +186,7 @@ def payment_pre_save(sender, instance, **kwargs):
 @receiver(post_save, sender=PaiementTranche)
 def payment_saved(sender, instance, created, **kwargs):
     user = get_current_user()
-    if not user:
+    if not user or getattr(user, 'is_anonymous', False):
         return
     medecin = get_medecin_for_log(user, instance)
     if not medecin:
@@ -207,7 +207,7 @@ def payment_saved(sender, instance, created, **kwargs):
 @receiver(post_delete, sender=PaiementTranche)
 def payment_deleted(sender, instance, **kwargs):
     user = get_current_user()
-    if not user:
+    if not user or getattr(user, 'is_anonymous', False):
         return
     medecin = get_medecin_for_log(user, instance)
     if not medecin:

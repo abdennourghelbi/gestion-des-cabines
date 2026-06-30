@@ -22,7 +22,8 @@ export default function AnalyseCatalog() {
     try {
       const token = localStorage.getItem('clinix_access_token');
       if (!token) return;
-      const res = await fetch('/api/appointments/analyses/', {
+      const baseUrl = (window as any).electronAPI ? (window as any).electronAPI.getServerUrl() : '';
+      const res = await fetch(`${baseUrl}/api/appointments/analyses/`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -47,7 +48,8 @@ export default function AnalyseCatalog() {
     try {
       const token = localStorage.getItem('clinix_access_token');
       if (!token) return;
-      const res = await fetch('/api/appointments/analyses/', {
+      const baseUrl = (window as any).electronAPI ? (window as any).electronAPI.getServerUrl() : '';
+      const res = await fetch(`${baseUrl}/api/appointments/analyses/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -80,7 +82,8 @@ export default function AnalyseCatalog() {
     try {
       const token = localStorage.getItem('clinix_access_token');
       if (!token) return;
-      const res = await fetch(`/api/appointments/analyses/${id}/`, {
+      const baseUrl = (window as any).electronAPI ? (window as any).electronAPI.getServerUrl() : '';
+      const res = await fetch(`${baseUrl}/api/appointments/analyses/${id}/`, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${token}` }
       });

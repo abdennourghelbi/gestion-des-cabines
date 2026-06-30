@@ -53,6 +53,16 @@ ipcMain.on('get-server-url', (event) => {
   event.returnValue = resolvedServerUrl;
 });
 
+// IPC Handler to trigger native print dialog from sandboxed renderer
+ipcMain.on('print-page', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (win) {
+    win.webContents.print({ silent: false, printBackground: true }, (success, errorType) => {
+      if (!success) console.error('Print failed:', errorType);
+    });
+  }
+});
+
 // ─── Content-Security-Policy (Production only) ────────────────────────────────
 const CSP_PROD =
   "default-src 'self' file:; " +
@@ -106,7 +116,7 @@ function createWindow() {
   // Load the app
   try {
     if (process.env.NODE_ENV === 'development' || !app.isPackaged) {
-      mainWindow.loadURL('http://localhost:5173').catch(err => {
+      mainWindow.loadURL('http://localhost:5176').catch(err => {
         dialog.showErrorBox("Failed to load Dev URL", err.toString());
       });
     } else {

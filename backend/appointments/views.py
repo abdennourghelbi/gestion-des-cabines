@@ -481,10 +481,19 @@ class PatientDetailView(APIView):
         for field in fields_to_update:
             if field in request.data:
                 val = request.data[field]
-                if val == "": val = None
+                # For nullable fields, convert empty string to None
+                if val == "" and field in ['poids', 'taille', 'antecedents']:
+                    val = None
+                # For telephone, allow blank but not null
+                if val is None and field == 'telephone':
+                    val = ''
                 setattr(patient, field, val)
                 
-        patient.save()
+        try:
+            patient.save()
+        except Exception as e:
+            import traceback
+            return Response({"error": f"Erreur lors de la sauvegarde: {str(e)}", "detail": traceback.format_exc()}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"message": "Informations du patient mises à jour avec succès"}, status=status.HTTP_200_OK)
 
 
@@ -705,3 +714,118 @@ class ConsultationUpdateView(APIView):
             serializer.save()
             return Response(serializer.data, status=status.HTTP_200_OK)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+# === PUBLIC API FOR PATIENT PORTAL ===
+from rest_framework.permissions import AllowAny
+
+class PublicAvailabilityView(APIView):
+    permission_classes = [AllowAny]
+    
+    def get(self, request):
+        date_str = request.query_params.get('date')
+        if not date_str:
+            return Response({"error": "Date requise"}, status=status.HTTP_400_BAD_REQUEST)
+            
+        all_slots = ["09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "14:00", "14:30", "15:00", "15:30", "16:00", "16:30"]
+        booked_appointments = Appointment.objects.filter(
+            date_rdv=date_str
+        ).exclude(statut='ANNULE').values_list('heure_rdv', flat=True)
+        
+        booked_slots = [t.strftime('%H:%M') for t in booked_appointments if t]
+        available_slots = [slot for slot in all_slots if slot not in booked_slots]
+        
+        return Response({"available_slots": available_slots}, status=status.HTTP_200_OK)
+
+class PublicCreateRendezVousView(APIView):
+    permission_classes = [AllowAny]
+    
+    def post(self, request):
+        from users.models import User
+        medecin = User.objects.filter(role='MEDECIN').first()
+        if not medecin:
+            return Response({"error": "Aucun médecin disponible"}, status=status.HTTP_400_BAD_REQUEST)
+            
+        data = request.data
+        patient_data = data.get('patient_data', {})
+        telephone = patient_data.get('telephone', '')
+        
+        # Get or create patient by phone number
+        try:
+            patient = Patient.objects.get(telephone=telephone)
+        except Patient.DoesNotExist:
+            patient = Patient.objects.create(
+                nom=patient_data.get('nom', ''),
+                prenom=patient_data.get('prenom', ''),
+                date_naissance=patient_data.get('date_naissance', '1990-01-01'),
+                genre=patient_data.get('genre', 'M'),
+                telephone=telephone,
+                taille=float(patient_data['taille']) if patient_data.get('taille') else None,
+                poids=float(patient_data['poids']) if patient_data.get('poids') else None,
+                doctor=medecin,
+            )
+        
+        # Create appointment (use medecin as secretaire for public bookings)
+        try:
+            rdv = Appointment.objects.create(
+                patient=patient,
+                medecin=medecin,
+                secretaire=medecin,
+                date_rdv=data.get('date_rdv'),
+                heure_rdv=data.get('heure_rdv'),
+                motif=data.get('motif', 'Consultation standard'),
+                statut='EN_ATTENTE'
+            )
+            return Response({"id": rdv.id, "message": "Rendez-vous créé"}, status=status.HTTP_201_CREATED)
+        except Exception as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+class PublicLiveQueueView(APIView):
+    permission_classes = [AllowAny]
+    
+    def get(self, request):
+        today = timezone.now().date()
+        queue_items = LiveQueue.objects.filter(
+            jour=today,
+            appointment__statut__in=['EN_ATTENTE', 'PRESENT', 'EN_CONSULT']
+        ).select_related('appointment__patient').order_by('appointment__heure_rdv')
+        
+        data = []
+        for q in queue_items:
+            data.append({
+                "id": q.appointment.id,
+                "numero_passage": q.numero_passage,
+                "patient": f"{q.appointment.patient.nom} {q.appointment.patient.prenom}",
+                "heure_rdv": q.appointment.heure_rdv.strftime('%H:%M') if q.appointment.heure_rdv else "",
+                "statut": q.appointment.statut
+            })
+        return Response(data, status=status.HTTP_200_OK)
+
+class PublicTrackerView(APIView):
+    permission_classes = [AllowAny]
+    
+    def get(self, request, pk):
+        rdv = get_object_or_404(Appointment, pk=pk)
+        queue = LiveQueue.objects.filter(appointment=rdv).first()
+        return Response({
+            "id": rdv.id,
+            "patient": f"{rdv.patient.nom} {rdv.patient.prenom}",
+            "statut": rdv.statut,
+            "numero_passage": queue.numero_passage if queue else 0,
+            "heure_rdv": rdv.heure_rdv.strftime('%H:%M') if rdv.heure_rdv else "",
+            "date_rdv": str(rdv.date_rdv)
+        }, status=status.HTTP_200_OK)
+        
+    def patch(self, request, pk):
+        rdv = get_object_or_404(Appointment, pk=pk)
+        if 'heure_rdv' in request.data:
+            rdv.heure_rdv = request.data['heure_rdv']
+        if 'date_rdv' in request.data:
+            rdv.date_rdv = request.data['date_rdv']
+        rdv.save()
+        return Response({"message": "Rendez-vous modifié"}, status=status.HTTP_200_OK)
+        
+    def delete(self, request, pk):
+        rdv = get_object_or_404(Appointment, pk=pk)
+        rdv.statut = 'ANNULE'
+        rdv.save()
+        return Response({"message": "Rendez-vous annulé"}, status=status.HTTP_200_OK)
+
